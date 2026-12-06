@@ -31,7 +31,7 @@ Meta downloads your media from a public HTTPS address, and sends DMs to one. Rec
 1. Put a domain on Cloudflare (for example `alphacentauric.com`).
 2. Cloudflare dashboard → Zero Trust → Networks → Tunnels → Create tunnel (type *cloudflared*). Copy the **token** into `CLOUDFLARE_TUNNEL_TOKEN`.
 3. In the tunnel, add a **public hostname**: `mimi.alphacentauric.com` → service `http://gateway:8081`.
-   Point it at **8081 only**. Never publish 8080 (review page) or 5678 (n8n).
+   Point it at **8081 only**. Never publish 8080 (review page) or n8n's port.
 4. Set `PUBLIC_BASE_URL=https://mimi.alphacentauric.com` in `.env`.
 5. Start with the tunnel: `docker compose --profile tunnel up -d`.
 6. Check: `https://mimi.alphacentauric.com/health` should show `{"ok":true}`.
@@ -52,44 +52,57 @@ Edit `brand` (who you are, audience, voice, niches), `dm.knowledge` (facts Mimi 
 
 ## 5. Credentials in n8n
 
-Two ways, pick one:
+`./scripts/import.sh` already created every credential Mimi uses, with the exact name, id and settings the workflows expect (it runs `./scripts/add-credential-slots.sh`, which never overwrites a credential you already filled in). So you do **not** create credentials or re-pick them in nodes. You only open each one in n8n (**Overview → Credentials**) and replace the `PASTE_…` values:
 
-- **File (fastest):** `cp credentials/credentials.template.json credentials/credentials.json`, paste your secrets, run `./scripts/import.sh` again, then **delete `credentials/credentials.json`** (n8n now stores them encrypted).
-- **n8n UI:** open http://localhost:5678 → Credentials → create each one with the exact name below, then open each workflow and pick it in the red-marked nodes.
+| n8n credential | How to fill it |
+|---|---|
+| Mimi Gateway Key, Mimi DM Webhook Secret | Already filled from `.env`. Nothing to do. |
+| Anthropic API Key | Paste your Anthropic key into **Value**. |
+| Meta Page Token | Don't edit by hand: `./scripts/connect-meta.sh` fills it (step 6). |
+| Threads Token | Paste the Threads token (step 7). |
+| LinkedIn account | Paste client id and secret (step 8), then **Connect my account**. |
+| YouTube account | Paste Google client id and secret (step 9), then **Connect my account**. |
+| X account | Paste client id and secret (step 10), then **Connect my account**. |
 
-| n8n credential name | Type | What goes in |
-|---|---|---|
-| Mimi Gateway Key | Header Auth | name `x-mimi-key`, value = `MIMI_GATEWAY_KEY` |
-| Mimi DM Webhook Secret | Header Auth | name `x-mimi-webhook-secret`, value = `N8N_DM_WEBHOOK_SECRET` |
-| Anthropic API Key | Header Auth | name `x-api-key`, value = your Anthropic key |
-| Meta Page Token | Query Auth | name `access_token`, value = Page token (step 6) |
-| Threads Token | Query Auth | name `access_token`, value = Threads token (step 7) |
-| LinkedIn account | LinkedIn OAuth2 API | client id/secret (step 8), then click **Connect** |
-| YouTube account | YouTube OAuth2 API | Google client id/secret (step 9), then **Connect** |
-| X account | X OAuth2 API | client id/secret (step 10), then **Connect** |
+**OAuth Redirect URL** (LinkedIn, YouTube, X): n8n shows it at the top of the credential screen. It is `http://localhost:<N8N_HOST_PORT>/rest/oauth2-credential/callback`, so `http://localhost:5679/rest/oauth2-credential/callback` if you run Mimi's n8n on 5679. Paste exactly that into the platform's app settings before clicking Connect.
 
-For the OAuth ones (LinkedIn, YouTube, X), n8n shows an **OAuth Redirect URL** in the credential screen (`http://localhost:5678/rest/oauth2-credential/callback`). Paste it into the platform's app settings before clicking Connect.
+Prefer a file? `cp credentials/credentials.template.json credentials/credentials.json`, paste your secrets, run `./scripts/import.sh`, then **delete `credentials/credentials.json`** (n8n stores them encrypted; git ignores the file).
 
 Now test the AI part with no social accounts: put a photo and a `brief.md` in `media/inbox/test-1/`, open the **Mimi · 2 Draft Writer** workflow, click **Execute workflow**, and look at http://localhost:8080.
 
-## 6. Facebook Page + Instagram (one Meta app, one token)
+## 6. Facebook Page + Instagram (one Meta app, one script)
 
-1. https://developers.facebook.com → My Apps → Create app → use case for managing a business / Pages and Instagram. Business type.
-2. Add the products **Instagram** (Instagram API with Facebook Login) and **Messenger** (for DMs), and **Webhooks**.
-3. Permissions Mimi uses: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `pages_manage_metadata`, `pages_messaging`, `instagram_basic`, `instagram_content_publish`, `instagram_manage_messages`, `business_management`. Video posts on the Page may also need `publish_video`.
-4. Graph API Explorer → select your app → select those permissions → **Generate Access Token** (user token) → then exchange it for a **long-lived** user token (Access Token Debugger → Extend) → call `GET /me/accounts` to get the **Page access token** and **Page ID**.
-5. Instagram account ID: `GET /<PAGE_ID>?fields=instagram_business_account`.
-6. Put Page token in the n8n credential **Meta Page Token**; put `pageId` and `igUserId` in `config/mimi.config.json`.
-7. Check the token in the Access Token Debugger: it should say "Expires: Never" for a Page token made from a long-lived user token. If not, repeat step 4.
+You need: a **Facebook Page** you are an admin of, and an **Instagram professional account (Business or Creator) linked to that Page** (Instagram app → Settings → Business tools / Account type → connect a Facebook Page).
 
-**DM webhooks (after step 3 is done):**
+1. https://developers.facebook.com → My Apps → **Create app**. Pick the use cases for managing a Page and Instagram content/messaging (business type).
+2. App → **App settings → Basic**: note the **App ID** and click Show on **App secret**.
+3. Open **Graph API Explorer** (Tools menu). Top right: choose your app, then **User token**. Add these permissions:
+   `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `instagram_basic`, `instagram_content_publish` (posting), plus `pages_messaging`, `pages_manage_metadata`, `instagram_manage_messages` (DM replies). If your Page belongs to a Meta business portfolio, also add `business_management`.
+4. Click **Generate Access Token**, tick your Page and Instagram account in the Meta pop-up, and copy the token.
+5. Within an hour, in the `mimi-social` folder run:
+
+   ```
+   ./scripts/connect-meta.sh
+   ```
+
+   It asks for the App ID, App secret and token (secret input is hidden), then:
+   - swaps the token for a long-lived one and creates a **Page token that does not expire**,
+   - lets you pick the Page if you manage several,
+   - saves the Page token in the n8n credential **Meta Page Token**,
+   - writes `meta.pageId` and `meta.igUserId` into `config/mimi.config.json`,
+   - lists any missing permission (✗) so you can fix it before posting,
+   - puts the App secret into `META_APP_SECRET` in `.env` if it was empty (the gateway needs it to verify DM webhooks).
+6. Run `./scripts/check-connections.sh` (step 11). Facebook Page and Instagram should show ✓.
+
+Posting to Instagram and Facebook also needs the public address from step 3, because Meta downloads your photos and videos from it. If your Page role comes through a business portfolio, Meta may also ask for `ads_management` or `ads_read` when publishing to Instagram.
+
+**DM webhooks (after the permissions above work):**
 
 1. App → Webhooks → Page object: callback URL `https://mimi.alphacentauric.com/meta/webhook`, verify token = `META_VERIFY_TOKEN`. Subscribe to `messages`.
 2. Same for the **Instagram** object, field `messages`.
-3. App settings → Basic → copy **App secret** into `META_APP_SECRET`, then `docker compose up -d` again.
-4. Subscribe your Page to the app (Messenger settings → Webhooks → add subscriptions for your Page).
-5. Activate the workflow **Mimi · 4 DM Auto-Reply** in n8n (toggle/publish).
-6. Send a DM to your Page from another account. You should get Mimi's reply within seconds.
+3. Subscribe your Page to the app (Messenger settings → Webhooks → add subscriptions for your Page).
+4. Activate the workflow **Mimi · 4 DM Auto-Reply** in n8n (toggle/publish).
+5. Send a DM to your Page from another account. You should get Mimi's reply within seconds.
 
 While the app is in Development mode, only people with a role on the app (you, testers) get replies. Live mode requires Meta app review for the messaging permissions.
 
@@ -103,19 +116,26 @@ While the app is in Development mode, only people with a role on the app (you, t
 
 ## 8. LinkedIn
 
-1. https://www.linkedin.com/developers/apps → Create app (it must be linked to a LinkedIn Company Page; you can use Alphacentauric's page).
-2. Products: add **Share on LinkedIn** (gives `w_member_social`) and **Sign In with LinkedIn using OpenID Connect** (gives your member id).
-   To post **as the company page** you need the **Community Management API** product (`w_organization_social`), which LinkedIn reviews separately.
-3. Auth tab: add the n8n OAuth redirect URL. Copy client id and secret into the **LinkedIn account** credential and click Connect.
-4. Your author URN: `urn:li:person:<id>` where `<id>` is the `sub` value from `GET https://api.linkedin.com/v2/userinfo`. For a page: `urn:li:organization:<page id>`. Put it in `linkedin.authorUrn`.
-5. `linkedin.version` is a `YYYYMM` version. LinkedIn retires old versions after about a year; update it when posts start failing with a version error.
+1. https://www.linkedin.com/developers/apps → **Create app**. LinkedIn requires a Company Page for the app; Alphacentauric's page works.
+2. **Products** tab: request **Share on LinkedIn** (gives `w_member_social`) and **Sign In with LinkedIn using OpenID Connect** (gives your member id). Both are self-serve and usually approved at once.
+3. **Auth** tab: under *Authorized redirect URLs* add the n8n redirect URL from step 5. Copy **Client ID** and **Primary Client Secret**.
+4. In n8n open the **LinkedIn account** credential, paste both, leave **Organization Support** and **Legacy** switched **off** (the slot already has them off), and click **Connect my account**.
+   With either switch on, n8n asks LinkedIn for permissions a standard app doesn't have, and the sign-in fails.
+5. Run `./scripts/check-connections.sh`. It reads your member id and fills `linkedin.authorUrn` (`urn:li:person:<id>`) for you. Posts go to your **personal profile**.
+6. Posting **as the company page** (`urn:li:organization:<page id>`) needs the **Community Management API** product (`w_organization_social`), which LinkedIn reviews separately. After approval, switch Organization Support on and set `linkedin.authorUrn` to the organization URN.
+7. LinkedIn tokens for standard apps last **60 days** with no automatic refresh. When LinkedIn posts start failing with 401, open the credential and click **Connect my account** again.
+8. `linkedin.version` is a `YYYYMM` version. LinkedIn retires old versions after about a year; update it when posts start failing with a version error.
 
 ## 9. YouTube
 
-1. https://console.cloud.google.com → new project → enable **YouTube Data API v3**.
-2. OAuth consent screen: External, add yourself as a test user. Scope: `https://www.googleapis.com/auth/youtube.upload` (n8n's YouTube credential requests YouTube scopes for you).
-3. Credentials → OAuth client ID → Web application → add the n8n redirect URL. Copy id/secret into **YouTube account** and Connect.
-4. Upload one test video. Expect it to be **private**: unverified projects are reportedly locked to private until you pass YouTube's API audit (see LIMITS.md). Keep `youtube.privacyStatus` as `private` and publish manually in YouTube Studio until then.
+1. https://console.cloud.google.com → create a project → **APIs & Services → Library** → enable **YouTube Data API v3**.
+2. **OAuth consent screen** (Google Auth Platform): External. Add yourself under **Test users** (the Google account that owns the YouTube channel).
+3. **Clients → Create client → Web application**. Under *Authorized redirect URIs* add the n8n redirect URL from step 5. Copy the client ID and secret.
+4. In n8n open the **YouTube account** credential, paste both, and click **Connect my account**. Pick the channel's Google account and allow access.
+   The slot asks only for `youtube.upload` (to post) and `youtube.readonly` (to check the channel), not full control of the channel.
+5. Run `./scripts/check-connections.sh`. YouTube should show your channel name.
+6. While the consent screen is in **Testing**, Google lets the sign-in expire after **7 days**; reconnect when YouTube posts fail with 401. Setting the app to **In production** removes that limit, but Google then shows an "unverified app" warning until it reviews the app.
+7. Expect uploads to be **private**: unverified projects are locked to private until you pass YouTube's API audit (see LIMITS.md). Keep `youtube.privacyStatus` as `private` and publish from YouTube Studio until then.
 
 ## 10. X (optional, paid)
 
@@ -124,9 +144,27 @@ While the app is in Development mode, only people with a role on the app (you, t
 3. Copy client id/secret into **X account** and Connect.
 4. Each post costs about $0.015, or $0.20 if it contains a link. Mimi strips links unless `x.allowLinks` is `true`.
 
-## 11. Go live
+## 11. Check every connection
 
-1. In n8n, activate (publish) the four workflows.
+```
+./scripts/check-connections.sh
+```
+
+It runs the workflow **Mimi · 0 Connection check**, which only **reads** from each account (Page name, Instagram username, LinkedIn member id, YouTube channel, Claude model list) and never posts. Example:
+
+```
+✓ Claude (Anthropic)  key works
+✓ Facebook Page       Alphacentauric (1234567890)
+✓ Instagram           @alphacentauric (17841400000000000)
+✓ LinkedIn            Your Name (urn:li:person:AbC123)
+✗ YouTube             401 - Request had invalid authentication credentials ...
+```
+
+A ✗ tells you which credential to fix. Run it again after every change, and whenever a platform starts failing (tokens expire: LinkedIn after 60 days, YouTube after 7 days in Testing). You can also run the workflow from the n8n editor.
+
+## 12. Go live
+
+1. In n8n, activate (publish) workflows 1 to 4.
 2. Drop a real post folder in the inbox, approve it on the review page, and watch the Publisher execution in n8n.
 3. Check each platform. If one failed, the review page shows the platform's error. Fix, then click **Regenerate drafts** or approve again.
 
@@ -137,7 +175,11 @@ While the app is in Development mode, only people with a role on the app (you, t
 | Review page asks for a key | Enter `MIMI_GATEWAY_KEY`. |
 | Draft Writer does nothing | No folder with status `new`, or `brief.md` missing. Folder names must start with a letter or digit. |
 | Instagram error "media URL not reachable" / 9004 | Tunnel down or `PUBLIC_BASE_URL` wrong. Open `PUBLIC_BASE_URL/health`. |
-| `(#200)` or `(#10)` permission errors | Token lacks a permission from step 6.3, or you are not an admin of the Page. |
+| `(#200)` or `(#10)` permission errors | Token lacks a permission from step 6.3, or you are not an admin of the Page. Add it, generate a new token, run `./scripts/connect-meta.sh` again. |
+| `connect-meta.sh` sees no Page | Tick the Page in the Meta pop-up when generating the token; add `business_management` if the Page is in a business portfolio. |
+| LinkedIn sign-in says the scope is not authorized | Organization Support or Legacy is on in the LinkedIn credential, or a product from step 8.2 is missing. |
+| Google "redirect_uri_mismatch" | The redirect URI in Google Cloud doesn't exactly match the one n8n shows (port included). |
+| LinkedIn or YouTube 401 after weeks of working | The sign-in expired (step 8.7, 9.6). Open the credential and click Connect my account. |
 | DMs not answered | Workflow 4 not active; webhook not verified; `META_APP_SECRET` wrong (gateway logs show `Bad signature`); or the person messaged more than 24 h ago. |
 | LinkedIn 403 | Missing `w_member_social`, or posting as a page without `w_organization_social`. |
 | YouTube video private | Expected until your project passes the audit. |

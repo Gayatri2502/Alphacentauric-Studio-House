@@ -1,6 +1,7 @@
 .env
 config/mimi.config.json
-credentials/credentials.json
+credentials/*.json
+!credentials/credentials.template.json
 media/inbox/*
 !media/inbox/_example-post/
 media/.mimi/

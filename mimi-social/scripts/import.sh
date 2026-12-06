@@ -14,9 +14,9 @@ for i in $(seq 1 90); do curl -sf "http://127.0.0.1:${N8N_HOST_PORT}/healthz/rea
 sleep 5
 if [ -f credentials/credentials.json ]; then
   docker compose exec -T n8n n8n import:credentials --input=/import/credentials/credentials.json
-else
-  echo "No credentials/credentials.json: add credentials in the n8n UI instead (docs/SETUP.md, step 6)."
 fi
+# Adds any missing credential with the id and settings the workflows expect (never overwrites one).
+./scripts/add-credential-slots.sh
 docker compose exec -T n8n n8n import:workflow --separate --input=/import/workflows
 echo
 echo "Done. Open n8n:  http://localhost:${N8N_HOST_PORT}   Review page:  http://localhost:${MIMI_REVIEW_PORT}"

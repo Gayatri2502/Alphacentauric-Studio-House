@@ -613,12 +613,69 @@ return { json: { ...m, reply, handoff: out.handoff, sentCta: out.included_follow
   return f;
 }
 
+// =====================================================================
+// 5. Connection check — tests every account without posting anything
+// =====================================================================
+function connectionCheck() {
+  const f = new Flow('Mimi · 0 Connection check', 'mimiConnCheck001');
+  f.add(note(`## Mimi · Connection check\nRun this after adding or renewing a credential. It only READS (your Page name, Instagram username, LinkedIn member id, YouTube channel, Claude model list). Nothing is posted.\n\nFrom a terminal: \`./scripts/check-connections.sh\`. It prints the result and fills \`linkedin.authorUrn\` in the config for you.`, [-40, -340], [520, 240]));
+  const m = f.add(manual());
+  const c = f.add(gw('Load config', 'GET', '/api/config'));
+  const check = (name, opts) => {
+    const n = http(name, { ...opts, onError: 'continueRegularOutput' });
+    n.retryOnFail = false;
+    return f.add(n);
+  };
+  const a = check('Check Claude', { url: `={{ ${CFG}.endpoints.anthropic }}/v1/models?limit=1`, auth: 'anthropic', headers: { 'anthropic-version': '2023-06-01' } });
+  const fb = check('Check Facebook Page', { url: `={{ ${CFG}.endpoints.graph }}/{{ ${CFG}.meta.pageId }}?fields=id,name`, auth: 'meta' });
+  const ig = check('Check Instagram', { url: `={{ ${CFG}.endpoints.graph }}/{{ ${CFG}.meta.igUserId }}?fields=id,username`, auth: 'meta' });
+  const li = check('Check LinkedIn', { url: `={{ ${CFG}.endpoints.linkedin }}/v2/userinfo`, auth: 'linkedin' });
+  const yt = check('Check YouTube', { url: `={{ ${CFG}.endpoints.youtubeUpload.replace('/upload', '') }}/channels?part=snippet&mine=true`, auth: 'youtube' });
+  const sum = f.add(code('Summary', `
+const cfg = ${CFG};
+const unset = (v) => !v || /YOUR_/.test(String(v));
+const read = (node) => { try { return $(node).first().json; } catch (e) { return { error: { message: 'did not run' } }; } };
+// Turn n8n's error into the platform's own message, e.g. 400 - "{\"error\":{\"message\":\"...\"}}" -> "400: ..."
+const why = (j) => {
+  const e = j.error; if (!e) return '';
+  let text = typeof e === 'string' ? e : [e.message, typeof e.description === 'string' ? e.description : ''].filter(Boolean).join(' | ');
+  const m = /^([0-9]{3}) - (.*)$/s.exec(text);
+  if (m) { try { let b = JSON.parse(m[2]); if (typeof b === 'string') b = JSON.parse(b); const inner = b.error?.message ?? b.error_description ?? b.message ?? b.error; text = m[1] + ': ' + (typeof inner === 'string' ? inner : JSON.stringify(inner)); } catch (err) {} }
+  return text.slice(0, 220);
+};
+const NOT_SIGNED_IN = /Unable to sign without access token|no access token/i;
+const row = (account, node, ok, needs, fix) => {
+  if (needs) return { account, ok: false, detail: needs };
+  const j = read(node);
+  if (!j.error) return { account, ok: true, detail: ok(j) };
+  const detail = why(j);
+  return { account, ok: false, detail: NOT_SIGNED_IN.test(detail) ? fix.signIn : detail + (fix.hint ? '. ' + fix.hint : '') };
+};
+const OAUTH = (cred) => ({ signIn: 'not connected yet: in n8n open the credential "' + cred + '" and click Connect my account', hint: 'If it worked before, the sign-in expired: click Connect my account again' });
+const META = { hint: 'Run ./scripts/connect-meta.sh to (re)connect' };
+const report = [
+  row('Claude (Anthropic)', 'Check Claude', (j) => 'key works', null, { hint: 'Paste a valid key into the n8n credential "Anthropic API Key"' }),
+  row('Facebook Page', 'Check Facebook Page', (j) => j.name + ' (' + j.id + ')', unset(cfg.meta?.pageId) ? 'not connected yet: run ./scripts/connect-meta.sh' : null, META),
+  row('Instagram', 'Check Instagram', (j) => '@' + j.username + ' (' + j.id + ')', unset(cfg.meta?.igUserId) ? 'not connected yet: link Instagram to your Facebook Page, then run ./scripts/connect-meta.sh' : null, META),
+  row('LinkedIn', 'Check LinkedIn', (j) => (j.name ?? 'member') + ' (urn:li:person:' + j.sub + ')', null, OAUTH('LinkedIn account')),
+  row('YouTube', 'Check YouTube', (j) => j.items?.length ? j.items[0].snippet.title + ' (' + j.items[0].id + ')' : 'connected, but this Google account has no YouTube channel', null, OAUTH('YouTube account')),
+];
+const li = read('Check LinkedIn');
+const result = { report, linkedinSub: li.error ? null : li.sub ?? null };
+// The terminal script finds this marker in the run output.
+return [{ json: { ...result, marker: 'MIMICHECK' + Buffer.from(JSON.stringify(result)).toString('base64') + 'END' } }];
+`, 'runOnceForAllItems'));
+  f.chain(m, c, a, fb, ig, li, yt, sum);
+  return f;
+}
+
 fs.mkdirSync(outDir, { recursive: true });
 for (const [file, flow] of [
   ['01-trend-radar.json', trendRadar()],
   ['02-draft-writer.json', draftWriter()],
   ['03-publisher.json', publisher()],
   ['04-dm-auto-reply.json', dmAutoReply()],
+  ['05-connection-check.json', connectionCheck()],
 ]) {
   fs.writeFileSync(path.join(outDir, file), JSON.stringify(flow.toJSON(), null, 2) + '\n');
   console.log(`wrote workflows/${file} (${flow.nodes.length} nodes)`);
