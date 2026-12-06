@@ -1,0 +1,57 @@
+{
+  "_readme": "Copy to config/mimi.config.json and fill in. No secrets here: tokens live in n8n credentials and .env.",
+  "brand": {
+    "name": "Alphacentauric",
+    "about": "AI-powered digital product studio. We build and sell ready-to-use CRM, ERP and website templates, SaaS starter kits, admin dashboards, automation workflows, AI agent templates and business e-books, and we build custom AI software for clients.",
+    "audience": "Founders, small-business owners, freelancers and developers in the US, UK, Europe and India who want working software faster.",
+    "voice": "Confident, practical, friendly, no hype. Show what the product does, give one useful tip, then one clear call to action.",
+    "niches": ["AI automation for small businesses", "SaaS starter kits and templates", "CRM and ERP for SMBs", "AI agents", "n8n and no-code automation"],
+    "extraRules": "Never promise income or results. Mention the website only when a link is given in the brief."
+  },
+  "defaults": {
+    "platforms": "instagram, facebook, threads, linkedin",
+    "publish": "review",
+    "niche": "AI automation for small businesses"
+  },
+  "llm": {
+    "model": "claude-opus-5-5",
+    "dmModel": "claude-opus-5-5",
+    "researchEffort": "medium",
+    "draftEffort": "medium",
+    "dmEffort": "low",
+    "maxSearches": 8
+  },
+  "meta": {
+    "pageId": "YOUR_FACEBOOK_PAGE_ID",
+    "igUserId": "YOUR_INSTAGRAM_BUSINESS_ACCOUNT_ID"
+  },
+  "threads": {
+    "userId": "YOUR_THREADS_USER_ID"
+  },
+  "linkedin": {
+    "authorUrn": "urn:li:person:YOUR_MEMBER_ID",
+    "version": "202611"
+  },
+  "youtube": {
+    "privacyStatus": "private",
+    "categoryId": "28"
+  },
+  "x": {
+    "allowLinks": false
+  },
+  "dm": {
+    "followHandle": "@alphacentauric",
+    "handoffContact": "usually within 24 hours",
+    "maxRepliesPerDay": 5,
+    "ctaCooldownDays": 30,
+    "knowledge": "- We sell ready-to-use digital products: CRM, ERP and website templates, SaaS starter kits, dashboards, automation workflows, AI agent templates, e-books.\n- Products are delivered as downloads you can customise.\n- We also build custom AI software and automations for businesses; a human will reply with details and a quote.\n- Website: https://alphacentauric.com"
+  },
+  "endpoints": {
+    "anthropic": "https://api.anthropic.com",
+    "graph": "https://graph.facebook.com/v26.0",
+    "threads": "https://graph.threads.net/v1.0",
+    "linkedin": "https://api.linkedin.com",
+    "x": "https://api.x.com",
+    "youtubeUpload": "https://www.googleapis.com/upload/youtube/v3"
+  }
+}

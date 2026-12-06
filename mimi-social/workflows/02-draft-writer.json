@@ -1,0 +1,500 @@
+{
+  "name": "Mimi · 2 Draft Writer",
+  "id": "mimiDraftWriter1",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Note -40--340",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Mimi · Draft Writer\nEvery 10 minutes: finds folders in media/inbox with a brief.md that Mimi has not seen, looks at the photos, reads the latest trend brief, and writes platform-specific captions, hashtags and keywords.\n\nDrafts wait for your approval at http://localhost:8080 unless the brief says `publish: auto`.",
+        "width": 520,
+        "height": 240
+      },
+      "id": "mimiDraftWriter1-1",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Every 10 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/10 * * * *"
+            }
+          ]
+        }
+      },
+      "id": "mimiDraftWriter1-2",
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "name": "Load config",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "=http://gateway:8080/api/config",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "id": "mimiDraftWriter1-3",
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "name": "List new posts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "=http://gateway:8080/api/posts?status=new",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "id": "mimiDraftWriter1-4",
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "name": "One item per post",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.first().json.posts.map(p => ({ json: p }));"
+      },
+      "id": "mimiDraftWriter1-5",
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "name": "Claim post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "=http://gateway:8080/api/posts/{{ encodeURIComponent($json.id) }}/claim",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: \"new\", to: \"drafting\" }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiDraftWriter1-6",
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "name": "Get images for vision",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "=http://gateway:8080/api/posts/{{ encodeURIComponent($('One item per post').item.json.id) }}/vision",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "id": "mimiDraftWriter1-7",
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "name": "Get latest trends",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "=http://gateway:8080/api/trends/latest",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "id": "mimiDraftWriter1-8",
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "name": "Build caption prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const cfg = $('Load config').first().json;\nconst post = $('One item per post').item.json;\nconst vision = $('Get images for vision').item.json;\nconst trends = $json;\nconst brand = cfg.brand ?? {};\nconst system = [\n  'You are Mimi, the AI Chief Marketing Officer of ' + (brand.name ?? 'Alphacentauric') + '.',\n  'About the company: ' + (brand.about ?? ''),\n  'Audience: ' + (brand.audience ?? ''),\n  'Voice: ' + (brand.voice ?? ''),\n  '',\n  'Write native content for each platform, not one caption copied six times:',\n  '- instagram.caption: hook in the first line (it is cut after ~125 characters), short paragraphs, one clear call to action. Put NO hashtags in the caption. instagram.hashtags: at most 5 (Instagram allows only 5), mix 2 niche + 2 mid-size + 1 branded. alt_text: describe the image for screen readers.',\n  '- threads.text: under 450 characters, conversational, ends with a question that invites replies. 0-1 hashtag.',\n  '- x.text: under 250 characters, punchy, no links, 0-2 hashtags.',\n  '- linkedin.commentary: professional, insight-first, short lines with blank lines between, 3 hashtags max at the end, under 1300 characters.',\n  '- facebook.message: friendly, 1-3 short paragraphs, can include the link if one is given.',\n  '- youtube.title: under 90 characters, searchable keywords first. description: 2-4 sentences plus keywords. tags: 5-12 search phrases.',\n  'Use the trend brief only where it genuinely fits this post. Never invent facts, prices, results, client names or statistics that are not in the brief or the images.',\n  'For platforms not in the target list, return empty strings and empty arrays.',\n  brand.extraRules ? 'Extra rules: ' + brand.extraRules : ''\n].join('\\n');\n\nconst b = post.brief;\nconst userText = [\n  'Target platforms: ' + post.plan.ok.join(', '),\n  'Instagram format: ' + b.instagramFormat + '; YouTube format: ' + b.youtubeFormat,\n  'Niche: ' + (b.niche || (brand.niches ?? []).join(', ')),\n  b.link ? 'Link: ' + b.link : 'No link provided.',\n  'Media files: ' + post.media.map(m => m.name + ' (' + m.kind + ')').join(', '),\n  vision.videos.length ? 'Videos are not shown to you; rely on the brief for what they contain.' : '',\n  '',\n  'POST BRIEF FROM THE TEAM:',\n  b.context || '(empty)',\n  '',\n  'LATEST TREND BRIEF (' + (trends.savedAt ?? 'none yet') + '):',\n  JSON.stringify({ summary: trends.summary, keywords: trends.keywords, hashtags: trends.hashtags, formats: trends.formats, avoid: trends.avoid }).slice(0, 6000)\n].join('\\n');\n\nreturn { json: {\n  model: cfg.llm?.model ?? 'claude-opus-5-5',\n  max_tokens: 8000,\n  output_config: { effort: cfg.llm?.draftEffort ?? 'medium', format: { type: 'json_schema', schema: {\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"strategy_note\",\"keywords\",\"instagram\",\"facebook\",\"threads\",\"linkedin\",\"youtube\",\"x\"],\"properties\":{\"strategy_note\":{\"type\":\"string\",\"description\":\"Two sentences: which trend/angle you used and why\"},\"keywords\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"instagram\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"caption\",\"hashtags\",\"alt_text\"],\"properties\":{\"caption\":{\"type\":\"string\"},\"hashtags\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"alt_text\":{\"type\":\"string\"}}},\"facebook\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}},\"threads\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"text\"],\"properties\":{\"text\":{\"type\":\"string\"}}},\"linkedin\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"commentary\"],\"properties\":{\"commentary\":{\"type\":\"string\"}}},\"youtube\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"title\",\"description\",\"tags\"],\"properties\":{\"title\":{\"type\":\"string\"},\"description\":{\"type\":\"string\"},\"tags\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}},\"x\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"text\"],\"properties\":{\"text\":{\"type\":\"string\"}}}}} } },\n  system,\n  messages: [{ role: 'user', content: [ ...vision.blocks, { type: 'text', text: userText } ] }]\n}};"
+      },
+      "id": "mimiDraftWriter1-9",
+      "position": [
+        1920,
+        0
+      ]
+    },
+    {
+      "name": "Claude: write drafts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load config').first().json.endpoints.anthropic }}/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiAnthropic001",
+          "name": "Anthropic API Key"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiDraftWriter1-10",
+      "position": [
+        2160,
+        0
+      ]
+    },
+    {
+      "name": "Parse drafts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function claudeText(resp) {\n  if (!resp || !Array.isArray(resp.content)) throw new Error('Unexpected Claude response: ' + JSON.stringify(resp).slice(0, 500));\n  if (resp.stop_reason === 'refusal') throw new Error('Claude declined this request');\n  return resp.content.filter(b => b.type === 'text').map(b => b.text).join('\\n').trim();\n}\nconst drafts = JSON.parse(claudeText($json));\nreturn { json: { id: $('One item per post').item.json.id, drafts } };"
+      },
+      "id": "mimiDraftWriter1-11",
+      "position": [
+        2400,
+        0
+      ]
+    },
+    {
+      "name": "Save drafts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "=http://gateway:8080/api/posts/{{ encodeURIComponent($json.id) }}/drafts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ drafts: $json.drafts }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "id": "mimiDraftWriter1-12",
+      "position": [
+        2640,
+        0
+      ]
+    },
+    {
+      "name": "Already taken by another run",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {},
+      "id": "mimiDraftWriter1-13",
+      "position": [
+        960,
+        200
+      ]
+    },
+    {
+      "name": "Mark post failed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "=http://gateway:8080/api/posts/{{ encodeURIComponent($('One item per post').item.json.id) }}/status",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ to: 'failed', note: 'Claude error: ' + JSON.stringify($json.error ?? $json).slice(0, 500) }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "id": "mimiDraftWriter1-14",
+      "position": [
+        2160,
+        200
+      ]
+    },
+    {
+      "name": "Run now (manual)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "id": "mimiDraftWriter1-15",
+      "position": [
+        0,
+        180
+      ]
+    }
+  ],
+  "connections": {
+    "Every 10 minutes": {
+      "main": [
+        [
+          {
+            "node": "Load config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load config": {
+      "main": [
+        [
+          {
+            "node": "List new posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List new posts": {
+      "main": [
+        [
+          {
+            "node": "One item per post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per post": {
+      "main": [
+        [
+          {
+            "node": "Claim post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim post": {
+      "main": [
+        [
+          {
+            "node": "Get images for vision",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Already taken by another run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get images for vision": {
+      "main": [
+        [
+          {
+            "node": "Get latest trends",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get latest trends": {
+      "main": [
+        [
+          {
+            "node": "Build caption prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build caption prompt": {
+      "main": [
+        [
+          {
+            "node": "Claude: write drafts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude: write drafts": {
+      "main": [
+        [
+          {
+            "node": "Parse drafts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark post failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse drafts": {
+      "main": [
+        [
+          {
+            "node": "Save drafts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now (manual)": {
+      "main": [
+        [
+          {
+            "node": "Load config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

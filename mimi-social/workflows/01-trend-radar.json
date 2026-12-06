@@ -1,0 +1,280 @@
+{
+  "name": "Mimi · 1 Trend Radar",
+  "id": "mimiTrendRadar01",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Note -40--340",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Mimi · Trend Radar\nRuns every day at 07:00 (container time zone, see GENERIC_TIMEZONE).\n\nAsks Claude to search the web for what is trending in Alphacentauric's niches, then saves a short brief that the Draft Writer reads.\n\n**Honest limit:** this is web research, not platform analytics. No public API gives real-time \"what is viral on Instagram right now\" data.",
+        "width": 520,
+        "height": 260
+      },
+      "id": "mimiTrendRadar01-1",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Every day 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * *"
+            }
+          ]
+        }
+      },
+      "id": "mimiTrendRadar01-2",
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "name": "Load config",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "=http://gateway:8080/api/config",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "id": "mimiTrendRadar01-3",
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "name": "Build research request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const cfg = $json;\nconst niches = (cfg.brand?.niches ?? []).join('; ');\nconst platforms = 'Instagram (Reels, posts, stories), Threads, X, LinkedIn, Facebook, YouTube and YouTube Shorts';\nconst today = new Date().toISOString().slice(0, 10);\nconst prompt = [\n  'Today is ' + today + '. You are Mimi, the AI CMO of ' + (cfg.brand?.name ?? 'Alphacentauric') + '.',\n  'Research what is trending RIGHT NOW (last 14 days) for these niches: ' + niches + '.',\n  'Target audience: ' + (cfg.brand?.audience ?? '') + '.',\n  'Cover: rising topics and questions, content formats that are working on ' + platforms + ', hooks, and search keywords people use.',\n  'Only report things you found in sources from the last 30 days. Say when evidence is thin. Do not invent statistics.',\n  'Finish with ONE fenced json block shaped exactly like:',\n  '{\"summary\": \"5-8 sentence brief\", \"topics\": [{\"topic\": \"\", \"why_now\": \"\", \"source\": \"url\"}], \"keywords\": [\"\"], \"hashtags\": {\"instagram\": [\"\"], \"linkedin\": [\"\"], \"x\": [\"\"], \"youtube\": [\"\"]}, \"formats\": [\"\"], \"avoid\": [\"\"]}'\n].join('\\n');\nreturn { json: {\n  model: cfg.llm?.model ?? 'claude-opus-5-5',\n  max_tokens: 16000,\n  output_config: { effort: cfg.llm?.researchEffort ?? 'medium' },\n  tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: cfg.llm?.maxSearches ?? 8 }],\n  messages: [{ role: 'user', content: prompt }]\n}};"
+      },
+      "id": "mimiTrendRadar01-4",
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "name": "Claude: research trends",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load config').first().json.endpoints.anthropic }}/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiAnthropic001",
+          "name": "Anthropic API Key"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiTrendRadar01-5",
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "name": "Extract trend brief",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function claudeText(resp) {\n  if (!resp || !Array.isArray(resp.content)) throw new Error('Unexpected Claude response: ' + JSON.stringify(resp).slice(0, 500));\n  if (resp.stop_reason === 'refusal') throw new Error('Claude declined this request');\n  return resp.content.filter(b => b.type === 'text').map(b => b.text).join('\\n').trim();\n}\nconst text = claudeText($json);\nconst m = text.match(/```json\\s*([\\s\\S]*?)```/);\nlet brief;\ntry { brief = JSON.parse(m ? m[1] : text); } catch (e) { brief = { summary: text.slice(0, 4000), parseError: true }; }\nconst sources = [];\nfor (const b of $json.content) if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) for (const s of b.content) if (s.url) sources.push({ title: s.title, url: s.url });\nreturn { json: { ...brief, sources: sources.slice(0, 30), model: $json.model } };"
+      },
+      "id": "mimiTrendRadar01-6",
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "name": "Save trend brief",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "=http://gateway:8080/api/trends",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "id": "mimiTrendRadar01-7",
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "name": "Research failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "throw new Error('Trend research failed: ' + JSON.stringify($json.error ?? $json).slice(0, 800));"
+      },
+      "id": "mimiTrendRadar01-8",
+      "position": [
+        1200,
+        200
+      ]
+    },
+    {
+      "name": "Run now (manual)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "id": "mimiTrendRadar01-9",
+      "position": [
+        0,
+        180
+      ]
+    }
+  ],
+  "connections": {
+    "Every day 07:00": {
+      "main": [
+        [
+          {
+            "node": "Load config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load config": {
+      "main": [
+        [
+          {
+            "node": "Build research request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build research request": {
+      "main": [
+        [
+          {
+            "node": "Claude: research trends",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude: research trends": {
+      "main": [
+        [
+          {
+            "node": "Extract trend brief",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Research failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract trend brief": {
+      "main": [
+        [
+          {
+            "node": "Save trend brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now (manual)": {
+      "main": [
+        [
+          {
+            "node": "Load config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}
