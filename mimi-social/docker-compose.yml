@@ -1,0 +1,62 @@
+# Mimi · Alphacentauric social media automation
+# Start:  docker compose up -d            (n8n + gateway, local only)
+#         docker compose --profile tunnel up -d   (also starts the Cloudflare tunnel)
+name: mimi-social
+
+services:
+  n8n:
+    image: n8nio/n8n:3.4.4   # version these workflows were tested on; upgrade deliberately
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678"     # n8n editor, reachable only from this computer
+    environment:
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:?set N8N_ENCRYPTION_KEY in .env}
+      - GENERIC_TIMEZONE=${GENERIC_TIMEZONE:-UTC}
+      - TZ=${GENERIC_TIMEZONE:-UTC}
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_LISTEN_ADDRESS=0.0.0.0
+      - N8N_PERSONALIZATION_ENABLED=false
+      - EXECUTIONS_DATA_PRUNE=true
+      - EXECUTIONS_DATA_MAX_AGE=336
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./workflows:/import/workflows:ro
+      - ./credentials:/import/credentials:ro
+    depends_on:
+      - gateway
+
+  gateway:
+    build: ./gateway
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"     # review page + API for n8n. Never expose this one.
+      - "127.0.0.1:8081:8081"     # public media + Meta webhook. Point your tunnel here.
+    environment:
+      - MIMI_GATEWAY_KEY=${MIMI_GATEWAY_KEY:?set MIMI_GATEWAY_KEY in .env}
+      - MIMI_MEDIA_DIR=/data/media
+      - MIMI_CONFIG_FILE=/config/mimi.config.json
+      - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-}
+      - ADMIN_BASE_URL=http://gateway:8080
+      - META_VERIFY_TOKEN=${META_VERIFY_TOKEN:-}
+      - META_APP_SECRET=${META_APP_SECRET:-}
+      - N8N_DM_WEBHOOK_URL=http://n8n:5678/webhook/mimi-dm
+      - N8N_DM_WEBHOOK_SECRET=${N8N_DM_WEBHOOK_SECRET:-}
+    volumes:
+      - ${MIMI_MEDIA_DIR:-./media}:/data/media
+      - ./config:/config:ro
+
+  # Optional: a stable public HTTPS address without opening ports on your router.
+  # Needs a free Cloudflare account and a domain on Cloudflare. See docs/SETUP.md step 3.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    depends_on:
+      - gateway
+
+volumes:
+  n8n_data:

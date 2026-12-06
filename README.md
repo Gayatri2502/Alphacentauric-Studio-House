@@ -69,3 +69,9 @@ flowchart LR
 ```
 
 The screenshot shows a fresh local session without personal financial data.
+
+---
+
+## Mimi · Social Media Automation
+
+The [`mimi-social/`](mimi-social/) folder holds Alphacentauric's social media department, run by **Mimi** (AI CMO): a local n8n + Docker project that turns a folder of photos, videos and notes into platform-specific posts for Instagram, Facebook, Threads, LinkedIn, YouTube/Shorts and X, with a review page and Instagram/Facebook DM auto-replies. Start with [`mimi-social/README.md`](mimi-social/README.md).
