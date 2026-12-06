@@ -31,8 +31,33 @@ stop_n8n() { $DC exec -T n8n sh -c 'pkill -f "[n]8n start" || true'; sleep 3; }
 # n8n 3.x seeds its encryption keys on first start; import while the server runs.
 start_n8n
 X() { $DC exec -T -e N8N_RUNNERS_BROKER_PORT=5680 -e N8N_PORT=5690 n8n n8n execute "$@"; }
+# The helper scripts run from the repo root against this test stack.
+CHK="$(mktemp -d)"
+export MIMI_COMPOSE="docker compose -f test/e2e/docker-compose.e2e.yml" MIMI_N8N_URL=http://127.0.0.1:15678 MIMI_ENV="$CHK/env" MIMI_CONFIG="$CHK/config.json"
+printf 'MIMI_GATEWAY_KEY=%s\nN8N_DM_WEBHOOK_SECRET=e2e-webhook-secret\nMETA_APP_SECRET=\n' "$KEY" > "$CHK/env"
+ids() { N export:credentials --all --output=/tmp/ids.json >/dev/null 2>&1; $DC exec -T n8n node -e 'console.log(require("/tmp/ids.json").map(c=>c.id).sort().join(" "))'; }
+
+echo "== 0a credential slots"
+../../scripts/add-credential-slots.sh
+[ "$(ids | wc -w | tr -d ' ')" = 8 ] || fail "expected 8 credential slots, got: $(ids)"
 N import:credentials --input=/e2e/credentials.test.json
+../../scripts/add-credential-slots.sh | grep -q 'Nothing to add' || fail "slots script should leave existing credentials alone"
 N import:workflow --separate --input=/import/workflows
+
+echo "== 0b Meta connect helper (token exchange, Page pick, ids into config)"
+node -e 'const c=require("./mimi.config.json"); c.meta={pageId:"YOUR_FACEBOOK_PAGE_ID",igUserId:"YOUR_INSTAGRAM_BUSINESS_ACCOUNT_ID"}; c.linkedin.authorUrn="urn:li:person:YOUR_MEMBER_ID"; require("fs").writeFileSync(process.argv[1], JSON.stringify(c,null,2))' "$CHK/config.json"
+printf 'test-app\ntest-secret\ntest-short-token\n' | GRAPH_BASE=http://127.0.0.1:19000/graph ../../scripts/connect-meta.sh > "$CHK/meta.log" 2>&1 || { cat "$CHK/meta.log"; fail "connect-meta"; }
+grep -q '"pageId": "PAGE1"' "$CHK/config.json" && grep -q '"igUserId": "IG1"' "$CHK/config.json" || fail "Page and Instagram ids not written to config"
+grep -qx 'META_APP_SECRET=test-secret' "$CHK/env" || fail "App secret not written to the env file"
+grep -q 'Facebook DMs: missing pages_messaging' "$CHK/meta.log" || { cat "$CHK/meta.log"; fail "missing permissions not reported"; }
+! grep -q 'test-page-token\|test-short-token\|test-secret' "$CHK/meta.log" || fail "a secret was printed"
+
+echo "== 0c connection check (read-only)"
+../../scripts/check-connections.sh > "$CHK/check.log" 2>&1 || { cat "$CHK/check.log"; fail "connection check"; }
+cat "$CHK/check.log"
+grep -q 'Instagram .*@alphacentauric.test' "$CHK/check.log" && grep -q 'Alphacentauric Test Channel' "$CHK/check.log" || fail "check output"
+grep -q '"authorUrn": "urn:li:person:Mx7TestSub"' "$CHK/config.json" || fail "LinkedIn authorUrn not filled"
+unset MIMI_COMPOSE MIMI_N8N_URL MIMI_ENV MIMI_CONFIG
 api() { curl -sf -H "x-mimi-key: $KEY" -H 'content-type: application/json' "$@"; }
 status() { api "$GW/api/posts/$1" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).status))'; }
 

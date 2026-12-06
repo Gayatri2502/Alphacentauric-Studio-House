@@ -1,0 +1,318 @@
+{
+  "name": "Mimi · 0 Connection check",
+  "id": "mimiConnCheck001",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Note -40--340",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Mimi · Connection check\nRun this after adding or renewing a credential. It only READS (your Page name, Instagram username, LinkedIn member id, YouTube channel, Claude model list). Nothing is posted.\n\nFrom a terminal: `./scripts/check-connections.sh`. It prints the result and fills `linkedin.authorUrn` in the config for you.",
+        "width": 520,
+        "height": 240
+      },
+      "id": "mimiConnCheck001-1",
+      "position": [
+        -40,
+        -340
+      ]
+    },
+    {
+      "name": "Run now (manual)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "id": "mimiConnCheck001-2",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Load config",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "=http://gateway:8080/api/config",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "id": "mimiConnCheck001-3",
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "name": "Check Claude",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Load config').first().json.endpoints.anthropic }}/v1/models?limit=1",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiAnthropic001",
+          "name": "Anthropic API Key"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "mimiConnCheck001-4",
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "name": "Check Facebook Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Load config').first().json.endpoints.graph }}/{{ $('Load config').first().json.meta.pageId }}?fields=id,name",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "mimiMetaPage0001",
+          "name": "Meta Page Token"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "mimiConnCheck001-5",
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "name": "Check Instagram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Load config').first().json.endpoints.graph }}/{{ $('Load config').first().json.meta.igUserId }}?fields=id,username",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "mimiMetaPage0001",
+          "name": "Meta Page Token"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "mimiConnCheck001-6",
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "name": "Check LinkedIn",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Load config').first().json.endpoints.linkedin }}/v2/userinfo",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "linkedInOAuth2Api",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "linkedInOAuth2Api": {
+          "id": "mimiLinkedIn0001",
+          "name": "LinkedIn account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "mimiConnCheck001-7",
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "name": "Check YouTube",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Load config').first().json.endpoints.youtubeUpload.replace('/upload', '') }}/channels?part=snippet&mine=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "mimiYouTube00001",
+          "name": "YouTube account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "mimiConnCheck001-8",
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('Load config').first().json;\nconst unset = (v) => !v || /YOUR_/.test(String(v));\nconst read = (node) => { try { return $(node).first().json; } catch (e) { return { error: { message: 'did not run' } }; } };\n// Turn n8n's error into the platform's own message, e.g. 400 - \"{\"error\":{\"message\":\"...\"}}\" -> \"400: ...\"\nconst why = (j) => {\n  const e = j.error; if (!e) return '';\n  let text = typeof e === 'string' ? e : [e.message, typeof e.description === 'string' ? e.description : ''].filter(Boolean).join(' | ');\n  const m = /^([0-9]{3}) - (.*)$/s.exec(text);\n  if (m) { try { let b = JSON.parse(m[2]); if (typeof b === 'string') b = JSON.parse(b); const inner = b.error?.message ?? b.error_description ?? b.message ?? b.error; text = m[1] + ': ' + (typeof inner === 'string' ? inner : JSON.stringify(inner)); } catch (err) {} }\n  return text.slice(0, 220);\n};\nconst NOT_SIGNED_IN = /Unable to sign without access token|no access token/i;\nconst row = (account, node, ok, needs, fix) => {\n  if (needs) return { account, ok: false, detail: needs };\n  const j = read(node);\n  if (!j.error) return { account, ok: true, detail: ok(j) };\n  const detail = why(j);\n  return { account, ok: false, detail: NOT_SIGNED_IN.test(detail) ? fix.signIn : detail + (fix.hint ? '. ' + fix.hint : '') };\n};\nconst OAUTH = (cred) => ({ signIn: 'not connected yet: in n8n open the credential \"' + cred + '\" and click Connect my account', hint: 'If it worked before, the sign-in expired: click Connect my account again' });\nconst META = { hint: 'Run ./scripts/connect-meta.sh to (re)connect' };\nconst report = [\n  row('Claude (Anthropic)', 'Check Claude', (j) => 'key works', null, { hint: 'Paste a valid key into the n8n credential \"Anthropic API Key\"' }),\n  row('Facebook Page', 'Check Facebook Page', (j) => j.name + ' (' + j.id + ')', unset(cfg.meta?.pageId) ? 'not connected yet: run ./scripts/connect-meta.sh' : null, META),\n  row('Instagram', 'Check Instagram', (j) => '@' + j.username + ' (' + j.id + ')', unset(cfg.meta?.igUserId) ? 'not connected yet: link Instagram to your Facebook Page, then run ./scripts/connect-meta.sh' : null, META),\n  row('LinkedIn', 'Check LinkedIn', (j) => (j.name ?? 'member') + ' (urn:li:person:' + j.sub + ')', null, OAUTH('LinkedIn account')),\n  row('YouTube', 'Check YouTube', (j) => j.items?.length ? j.items[0].snippet.title + ' (' + j.items[0].id + ')' : 'connected, but this Google account has no YouTube channel', null, OAUTH('YouTube account')),\n];\nconst li = read('Check LinkedIn');\nconst result = { report, linkedinSub: li.error ? null : li.sub ?? null };\n// The terminal script finds this marker in the run output.\nreturn [{ json: { ...result, marker: 'MIMICHECK' + Buffer.from(JSON.stringify(result)).toString('base64') + 'END' } }];"
+      },
+      "id": "mimiConnCheck001-9",
+      "position": [
+        1680,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Run now (manual)": {
+      "main": [
+        [
+          {
+            "node": "Load config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load config": {
+      "main": [
+        [
+          {
+            "node": "Check Claude",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Claude": {
+      "main": [
+        [
+          {
+            "node": "Check Facebook Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Facebook Page": {
+      "main": [
+        [
+          {
+            "node": "Check Instagram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Instagram": {
+      "main": [
+        [
+          {
+            "node": "Check LinkedIn",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check LinkedIn": {
+      "main": [
+        [
+          {
+            "node": "Check YouTube",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check YouTube": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

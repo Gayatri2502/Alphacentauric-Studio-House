@@ -51,8 +51,10 @@ Everything runs on your computer with Docker. Nothing is published until you con
 2. `cp .env.example .env` and fill it in (see [docs/SETUP.md](docs/SETUP.md) step 2).
 3. `cp config/mimi.config.example.json config/mimi.config.json` and edit your brand text.
 4. `./scripts/import.sh`
-5. Open **http://localhost:5678** (n8n) and **http://localhost:8080** (review page).
+5. Open **http://localhost:5678** (n8n, or the `N8N_HOST_PORT` you set) and **http://localhost:8080** (review page).
 6. Connect platforms one at a time: [docs/SETUP.md](docs/SETUP.md). **Start with Facebook + Instagram + LinkedIn.**
+   Facebook and Instagram connect with `./scripts/connect-meta.sh`; LinkedIn and YouTube with **Connect my account** in n8n.
+7. `./scripts/check-connections.sh` shows which accounts work (it only reads, never posts).
 
 ## Daily use
 
@@ -79,10 +81,12 @@ To cut cost: set `llm.model` to `claude-sonnet-5-5` in the config (about half th
 
 ```
 docker-compose.yml        n8n + gateway (+ optional Cloudflare tunnel)
-workflows/                the 4 importable n8n workflows (JSON)
+workflows/                the importable n8n workflows (JSON): 4 automations + a read-only connection check
 scripts/build-workflows.mjs   generates the JSON; edit here, then re-run
 scripts/build-workflow-docs.mjs  regenerates the diagrams + node tables in docs/workflows
-scripts/import.sh         one-command start + import
+scripts/import.sh         one-command start + import (also adds empty credential slots)
+scripts/connect-meta.sh   connects your Facebook Page + Instagram (token exchange, ids into config)
+scripts/check-connections.sh  read-only test of every connected account
 gateway/                  media inbox, review UI, webhook (Node, tests included)
 config/                   brand voice, IDs, endpoints (no secrets)
 credentials/              credential template for n8n (real file is git-ignored)

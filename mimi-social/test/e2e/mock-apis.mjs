@@ -112,9 +112,27 @@ http
     const p = url.pathname;
 
     // ---- Anthropic
+    if (p === '/anthropic/v1/models') {
+      if (req.headers['x-api-key'] !== 'test-anthropic-key') return send(res, 401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
+      return send(res, 200, { data: [{ id: 'claude-opus-5-5', type: 'model' }], has_more: true });
+    }
     if (p === '/anthropic/v1/messages') {
       if (req.headers['x-api-key'] !== 'test-anthropic-key') return send(res, 401, { type: 'error', error: { type: 'authentication_error', message: 'bad key' } });
       return send(res, 200, claude(body));
+    }
+
+    // ---- Meta Graph: token exchange and account lookup used by scripts/connect-meta.sh
+    if (p === '/graph/oauth/access_token') {
+      const q = url.searchParams;
+      if (q.get('client_id') !== 'test-app' || q.get('client_secret') !== 'test-secret' || q.get('fb_exchange_token') !== 'test-short-token') return send(res, 400, { error: { message: 'Error validating client secret', code: 1 } });
+      return send(res, 200, { access_token: 'test-long-user-token', token_type: 'bearer', expires_in: 5184000 });
+    }
+    if (p === '/graph/me/accounts') {
+      if (url.searchParams.get('access_token') !== 'test-long-user-token') return send(res, 400, { error: { message: 'Invalid OAuth access token', code: 190 } });
+      return send(res, 200, { data: [{ id: 'PAGE1', name: 'Alphacentauric Test Page', access_token: 'test-page-token', instagram_business_account: { id: 'IG1', username: 'alphacentauric.test' } }] });
+    }
+    if (p === '/graph/debug_token') {
+      return send(res, 200, { data: { is_valid: true, expires_at: 0, scopes: ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'instagram_basic', 'instagram_content_publish'] } });
     }
 
     // ---- Meta Graph
@@ -132,6 +150,8 @@ http
         return send(res, 200, { id: 'fbp_' + seq, post_id: 'page_' + seq++ });
       }
       if (/\/messages$/.test(p)) return send(res, 200, { recipient_id: body.recipient.id, message_id: 'm_' + seq++ });
+      if (p === '/graph/PAGE1') return send(res, 200, { id: 'PAGE1', name: 'Alphacentauric Test Page' });
+      if (p === '/graph/IG1') return send(res, 200, { id: 'IG1', username: 'alphacentauric.test' });
       const container = p.match(/\/graph\/(igc_\d+)$/);
       if (container) return send(res, 200, { id: container[1], status_code: 'FINISHED' });
       return send(res, 404, { error: { message: 'unknown graph path ' + p } });
@@ -150,6 +170,7 @@ http
     // ---- LinkedIn
     if (p.startsWith('/linkedin/')) {
       if (req.headers.authorization !== 'Bearer test-linkedin-token') return send(res, 401, { message: 'no auth' });
+      if (p === '/linkedin/v2/userinfo') return send(res, 200, { sub: 'Mx7TestSub', name: 'Test Member' });
       if (p === '/linkedin/rest/images') return send(res, 200, { value: { uploadUrl: 'http://mock:9000/linkedin/upload/1', image: 'urn:li:image:TEST1' } });
       if (p.startsWith('/linkedin/upload/')) return send(res, 201, '');
       if (p === '/linkedin/rest/posts') return send(res, 201, '', { 'x-restli-id': 'urn:li:share:' + seq++ });
@@ -161,6 +182,11 @@ http
       return send(res, 201, { data: { id: 'tw_' + seq++, text: body.text } });
     }
 
+    // ---- YouTube
+    if (p === '/youtube/channels') {
+      if (req.headers.authorization !== 'Bearer test-youtube-token') return send(res, 401, { error: { message: 'no auth' } });
+      return send(res, 200, { items: [{ id: 'UCtest', snippet: { title: 'Alphacentauric Test Channel' } }] });
+    }
     // ---- YouTube resumable upload
     if (p === '/youtube/videos' && req.method === 'POST') {
       if (req.headers.authorization !== 'Bearer test-youtube-token') return send(res, 401, { error: 'no auth' });
