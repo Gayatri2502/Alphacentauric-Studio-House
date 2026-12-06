@@ -6,6 +6,8 @@ Everything runs on your computer with Docker. Nothing is published until you con
 
 ## How it works
 
+**Walkthrough of every workflow, node by node, with n8n screenshots: [docs/workflows](docs/workflows/README.md).**
+
 ```
  media/inbox/<post-name>/            you drop files here
    brief.md  (what the post is about)
@@ -79,6 +81,7 @@ To cut cost: set `llm.model` to `claude-sonnet-5-5` in the config (about half th
 docker-compose.yml        n8n + gateway (+ optional Cloudflare tunnel)
 workflows/                the 4 importable n8n workflows (JSON)
 scripts/build-workflows.mjs   generates the JSON; edit here, then re-run
+scripts/build-workflow-docs.mjs  regenerates the diagrams + node tables in docs/workflows
 scripts/import.sh         one-command start + import
 gateway/                  media inbox, review UI, webhook (Node, tests included)
 config/                   brand voice, IDs, endpoints (no secrets)
@@ -86,6 +89,7 @@ credentials/              credential template for n8n (real file is git-ignored)
 test/e2e/                 end-to-end test with fake platform APIs
 docs/SETUP.md             step-by-step account and token setup
 docs/LIMITS.md            what the platforms really allow, and what is unverified
+docs/workflows/           how each workflow works, with diagrams and screenshots
 ```
 
 ## Tests

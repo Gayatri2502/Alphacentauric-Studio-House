@@ -31,7 +31,11 @@ class Flow {
     this.connections = {};
     this.col = 0;
   }
-  add(node, [x, y] = [this.col++ * 240, 0]) {
+  add(node, pos) {
+    // Sticky notes carry their own position; other nodes default to the next column.
+    if (!pos && node.__pos) pos = node.__pos;
+    delete node.__pos;
+    const [x, y] = pos ?? [this.col++ * 240, 0];
     node.id = `${this.id}-${this.nodes.length + 1}`;
     node.position = [x, y];
     this.nodes.push(node);
@@ -142,7 +146,7 @@ function schedule(name, cron) {
 }
 
 function note(content, [x, y], [w, h] = [420, 260]) {
-  return { name: `Note ${Math.round(x)}-${Math.round(y)}`, type: 'n8n-nodes-base.stickyNote', typeVersion: 1, parameters: { content, width: w, height: h } };
+  return { name: `Note ${Math.round(x)}-${Math.round(y)}`, type: 'n8n-nodes-base.stickyNote', typeVersion: 1, parameters: { content, width: w, height: h }, __pos: [x, y] };
 }
 
 const manual = () => ({ name: 'Run now (manual)', type: 'n8n-nodes-base.manualTrigger', typeVersion: 1, parameters: {} });

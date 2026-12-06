@@ -14,8 +14,8 @@
       },
       "id": "mimiDraftWriter1-1",
       "position": [
-        0,
-        0
+        -40,
+        -340
       ]
     },
     {
@@ -34,7 +34,7 @@
       },
       "id": "mimiDraftWriter1-2",
       "position": [
-        240,
+        0,
         0
       ]
     },
@@ -62,7 +62,7 @@
       },
       "id": "mimiDraftWriter1-3",
       "position": [
-        480,
+        240,
         0
       ]
     },
@@ -90,7 +90,7 @@
       },
       "id": "mimiDraftWriter1-4",
       "position": [
-        720,
+        480,
         0
       ]
     },
@@ -104,7 +104,7 @@
       },
       "id": "mimiDraftWriter1-5",
       "position": [
-        960,
+        720,
         0
       ]
     },
@@ -136,7 +136,7 @@
       "onError": "continueErrorOutput",
       "id": "mimiDraftWriter1-6",
       "position": [
-        1200,
+        960,
         0
       ]
     },
@@ -164,7 +164,7 @@
       },
       "id": "mimiDraftWriter1-7",
       "position": [
-        1440,
+        1200,
         0
       ]
     },
@@ -192,7 +192,7 @@
       },
       "id": "mimiDraftWriter1-8",
       "position": [
-        1680,
+        1440,
         0
       ]
     },
@@ -206,7 +206,7 @@
       },
       "id": "mimiDraftWriter1-9",
       "position": [
-        1920,
+        1680,
         0
       ]
     },
@@ -247,7 +247,7 @@
       "onError": "continueErrorOutput",
       "id": "mimiDraftWriter1-10",
       "position": [
-        2160,
+        1920,
         0
       ]
     },
@@ -261,7 +261,7 @@
       },
       "id": "mimiDraftWriter1-11",
       "position": [
-        2400,
+        2160,
         0
       ]
     },
@@ -292,7 +292,7 @@
       },
       "id": "mimiDraftWriter1-12",
       "position": [
-        2640,
+        2400,
         0
       ]
     },
