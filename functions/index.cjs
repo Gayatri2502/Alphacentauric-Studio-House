@@ -123,3 +123,9 @@ exports.bookClientMeeting=onCall({region:'us-central1',secrets:[CLIENT_ID,CLIENT
  try{const oauth=client();oauth.setCredentials({refresh_token:decrypt(conn.data().token)});const {google}=require('googleapis');const event=await google.calendar({version:'v3',auth:oauth}).events.insert({calendarId:'primary',conferenceDataVersion:1,sendUpdates:'all',requestBody:{summary:`Project discovery — ${name.trim()}`,start:{dateTime:startAt.toISOString()},end:{dateTime:endAt.toISOString()},attendees:[{email}],conferenceData:{createRequest:{requestId,conferenceSolutionKey:{type:'hangoutsMeet'}}}}});const result={status:'created',eventUrl:event.data.htmlLink||null,meetUrl:event.data.hangoutLink||null};await ref.update({...result,eventId:event.data.id||null});return result;}catch(e){console.error('Meeting booking unresolved',e.message);await ref.update({status:'unknown'}).catch(()=>{});throw new HttpsError('unknown','Booking could not be confirmed. Check Google Calendar before retrying.');}
 });
 
+// Client-journey automation (E1-E31): approval sending, 15-minute scheduler and website intake.
+Object.assign(exports, require('./journeyServer.cjs').makeJourney({
+ db, ALPHA_UID, client, decrypt, CLIENT_ID, CLIENT_SECRET, ENCRYPTION_KEY,
+ legacyKeys: { E1: ['lead_created'], E7: ['brief_requested'] },
+}));
+

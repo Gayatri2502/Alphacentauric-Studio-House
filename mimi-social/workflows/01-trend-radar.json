@@ -14,8 +14,8 @@
       },
       "id": "mimiTrendRadar01-1",
       "position": [
-        0,
-        0
+        -40,
+        -340
       ]
     },
     {
@@ -34,7 +34,7 @@
       },
       "id": "mimiTrendRadar01-2",
       "position": [
-        240,
+        0,
         0
       ]
     },
@@ -62,7 +62,7 @@
       },
       "id": "mimiTrendRadar01-3",
       "position": [
-        480,
+        240,
         0
       ]
     },
@@ -76,7 +76,7 @@
       },
       "id": "mimiTrendRadar01-4",
       "position": [
-        720,
+        480,
         0
       ]
     },
@@ -117,7 +117,7 @@
       "onError": "continueErrorOutput",
       "id": "mimiTrendRadar01-5",
       "position": [
-        960,
+        720,
         0
       ]
     },
@@ -131,7 +131,7 @@
       },
       "id": "mimiTrendRadar01-6",
       "position": [
-        1200,
+        960,
         0
       ]
     },
@@ -162,7 +162,7 @@
       },
       "id": "mimiTrendRadar01-7",
       "position": [
-        1440,
+        1200,
         0
       ]
     },
