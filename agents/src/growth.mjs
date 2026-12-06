@@ -77,6 +77,12 @@ hot = clear need, budget 3k+ and timeline within 3 months. spam = nonsense, SEO/
         enquiry_id: e.id, fit_score: v.fit_score, priority: v.priority,
         summary: v.summary.slice(0, 1000), next_step: String(v.next_step ?? '').slice(0, 500) || null,
       }], 'enquiry_id');
+      if (v.priority === 'hot') {
+        // Hand-off: Toto checks in 24 hours whether you have answered it.
+        await c.sendTask(AGENT, 'ops', 'hot_lead_watch', { enquiryId: e.id, company: e.company ?? null }, {
+          dedupeKey: `hot_lead_watch:${e.id}`, runAfter: new Date(Date.now() + 24 * 3600_000).toISOString(),
+        });
+      }
       await c.event(AGENT, 'lead_scored', `${v.priority.toUpperCase()} lead (${v.fit_score}/100) from ${e.company || e.country}: ${v.summary}`.slice(0, 500), { ref_table: 'enquiries', ref_id: e.id });
       count += 1;
     }
@@ -196,7 +202,7 @@ Do not add a signature or footer; it is added later. Return {"subject": "...", "
     const recent = await db.select('prospects', { select: 'industry,fit_reason', created_at: `gte.${since}`, order: 'fit_score.desc', limit: '15' });
     if (!recent?.length) return { skipped: 'no prospects this week' };
     const v = await llm.json(
-      `You help the studio's social media lead (Mimi) with ideas. Studio:\n${STUDIO_PITCH}
+      `You help Mimi, the studio's CMO, with social media ideas. Studio:\n${STUDIO_PITCH}
 Suggest ONE educational social post for the kind of businesses below: a practical tip or before/after of an automation.
 Return {"topic": "short title", "angle": "3-4 sentences on what the post says and who it is for"}.`,
       recent.map((r) => `- ${r.industry}: ${r.fit_reason}`).join('\n'),

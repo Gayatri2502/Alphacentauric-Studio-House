@@ -22,6 +22,7 @@ import Reports from "./components/Reports.jsx";
 import CalendarView from "./components/Calendar.jsx";
 import Settings from "./components/Settings.jsx";
 import Notifications from "./components/Notifications.jsx";
+import AgentHQ, { AgentDuties } from "./components/Agents.jsx";
 import { ask, toast } from "./lib/notify.js";
 import { emptyData, uid, todayStr, effectiveStatus, invoiceBalance } from "./lib/utils.js";
 import { exportRows } from "./lib/exporters.js";
@@ -210,6 +211,8 @@ export default function App() {
         <Topbar session={session} onSignOut={async () => { if (await ask("You'll need to sign in again to open your workspace.", { title: "Sign out?", confirmText: "Sign out" })) signOut(auth); }} theme={data.theme} setTheme={setTheme} search={search} setSearch={setSearch} business={data.business} reminders={reminderCount} />
         <div className="scrollbar" style={{ flex: 1, overflowY: "auto", padding: 24 }}>
           {cloudError && <div role="alert" className="cloud-error">{cloudError}</div>}
+          <AgentDuties section={tab} onOpenHq={() => setTab("hq")} />
+          {tab === "hq" && <AgentHQ />}
           {tab === "documents" && <Documents />}
           {tab === "leads" && <Leads business={data.business} leads={data.leads || []} saveLead={saveLead} deleteLead={(id)=>update(d=>({leads:(d.leads||[]).filter(x=>x.id!==id)}))} />}
           {tab === "journey" && <Journey leads={data.leads || []} settings={data.journey} sent={sentLog} sentError={sentError} saveLead={saveJourneyLead} updateSettings={updateJourney} />}

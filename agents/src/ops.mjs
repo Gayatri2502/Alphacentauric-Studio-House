@@ -2,6 +2,8 @@
 // about stale work, and writes the Monday report. It never emails clients: the
 // tracker's client-journey automation owns client emails (invoice reminders included).
 import { summarizeTracker } from './tracker.mjs';
+import { canDraftOutreach } from './compliance.mjs';
+import { scorecard, scorecardMarkdown } from './team.mjs';
 
 const AGENT = 'ops';
 const DAY = 86400_000;
@@ -66,13 +68,24 @@ export function opsAgent({ db, c, llm, tracker, mimi, cfg, log = console }) {
         mimiStats = { error: `Mimi not reachable: ${err.message}`.slice(0, 200) };
       }
     }
+    const enquiryRows = await db.select('enquiries', { select: 'id', created_at: `gte.${iso}`, limit: '1000' });
+    const enquiryIds = (enquiryRows ?? []).map((e) => e.id);
+    const enquiriesScored = enquiryIds.length
+      ? (await db.select('lead_scores', { select: 'enquiry_id', enquiry_id: `in.(${enquiryIds.join(',')})` }))?.length ?? 0
+      : 0;
     return {
-      enquiries: await count('enquiries', { created_at: `gte.${iso}` }),
+      enquiries: enquiryIds.length,
+      enquiriesScored,
       leadPriorities: byPriority,
       prospectsFound: await count('prospects', { created_at: `gte.${iso}` }),
       outreachDrafted: await count('approvals', { kind: 'eq.outreach_email', created_at: `gte.${iso}` }),
       outreachSent: await count('approvals', { kind: 'eq.outreach_email', status: 'eq.sent', decided_at: `gte.${iso}` }),
+      outreachRejected: await count('approvals', { kind: 'eq.outreach_email', status: 'eq.rejected', decided_at: `gte.${iso}` }),
+      outreachBlocked: Boolean(canDraftOutreach(cfg.sender)),
+      postIdeas: await count('agent_tasks', { from_agent: 'eq.growth', kind: 'eq.post_idea', created_at: `gte.${iso}` }),
       approvalsPending: await count('approvals', { status: 'eq.pending' }),
+      approvalsStale: await count('approvals', { status: 'eq.pending', created_at: `lt.${new Date(since.getTime() + 4 * DAY).toISOString()}` }),
+      opsDailyOk: (runs ?? []).filter((r) => r.agent === 'ops' && r.job === 'daily' && r.ok === true).length,
       shopSales: realSales.length,
       shopRevenue: revenue,
       refunds: (sales ?? []).filter((s) => s.event === 'refund').length,
@@ -109,11 +122,12 @@ export function opsAgent({ db, c, llm, tracker, mimi, cfg, log = console }) {
   async function weeklyReport({ now = new Date() } = {}) {
     const since = new Date(now.getTime() - 7 * DAY);
     const metrics = await collectMetrics(since);
-    const facts = factsMarkdown(metrics);
+    metrics.scorecard = scorecard(metrics, cfg);
+    const facts = `${factsMarkdown(metrics)}\n\n${scorecardMarkdown(metrics.scorecard)}`;
     let focus = '';
     try {
       focus = await llm.complete([
-        { role: 'system', content: 'You are the Operations lead of a small AI/software studio. Using only the numbers given, write 3 to 5 short bullet points: what went well, what is at risk, and the top 3 things the owner should do this week. Plain English, no invented numbers.' },
+        { role: 'system', content: 'Using only the numbers and scorecard given, write 3 to 5 short bullet points: what went well, which agent is behind on which KPI and why it might be, and the top 3 things the owner should do this week. Plain English, no invented numbers.' },
         { role: 'user', content: facts },
       ], { maxTokens: 500 });
     } catch (err) {
@@ -137,5 +151,20 @@ export function opsAgent({ db, c, llm, tracker, mimi, cfg, log = console }) {
     return { title };
   }
 
-  return { dailyCheck, weeklyReport, collectMetrics, factsMarkdown, handlers: {} };
+  // Messages from other agents.
+  const handlers = {
+    // From Momo, 24 hours after a hot enquiry was scored: is it answered yet?
+    async hot_lead_watch(task) {
+      const { enquiryId, company } = task.payload ?? {};
+      if (!/^[0-9a-f-]{36}$/i.test(String(enquiryId ?? ''))) throw new Error('hot_lead_watch needs enquiryId');
+      const rows = await db.select('enquiries', { select: 'id,status,company,country', id: `eq.${enquiryId}`, limit: '1' });
+      const e = rows?.[0];
+      if (!e) return { gone: true };
+      if (e.status !== 'new') return { answered: true, status: e.status };
+      await c.event(AGENT, 'alert', `Hot lead from ${e.company || company || e.country} has waited 24 hours with no reply. Answer it today.`.slice(0, 500), { ref_table: 'enquiries', ref_id: e.id });
+      return { alerted: true };
+    },
+  };
+
+  return { dailyCheck, weeklyReport, collectMetrics, factsMarkdown, handlers };
 }

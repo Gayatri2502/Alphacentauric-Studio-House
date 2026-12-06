@@ -3,6 +3,7 @@
 //   node src/run.mjs            run forever, following src/schedule.mjs
 //   node src/run.mjs once <job> run one job now (e.g. growth.qualify, ops.weekly)
 //   node src/run.mjs check      check settings and connections, change nothing
+//   node src/run.mjs team       print who does what (roles, KPIs, hand-offs)
 import fs from 'node:fs';
 import path from 'node:path';
 import { AGENTS_DIR, loadEnvFile, problems, readConfig } from './config.mjs';
@@ -13,6 +14,7 @@ import { opsAgent } from './ops.mjs';
 import { mimiBridge } from './mimi.mjs';
 import { trackerReader } from './tracker.mjs';
 import { SCHEDULE, isDue } from './schedule.mjs';
+import { HANDOFFS, KPIS, TEAM, withPersona } from './team.mjs';
 
 const STATE_FILE = path.join(AGENTS_DIR, '.state.json');
 
@@ -23,8 +25,12 @@ export function buildTeam(cfg, log = console) {
   const web = webTools({ apiKey: cfg.ollamaApiKey });
   const mimi = mimiGateway(cfg.mimi);
   const tracker = trackerReader(cfg.tracker);
-  const growth = growthAgent({ db, c, llm, web, cfg, log });
-  const ops = opsAgent({ db, c, llm, tracker, mimi, cfg, log });
+  // Each agent's AI calls start with its persona and the notes you taught it in HQ.
+  const playbook = (agent) => () => c.recall(agent, 'playbook', []);
+  const momoLlm = withPersona(llm, 'growth', playbook('growth'));
+  const totoLlm = withPersona(llm, 'ops', playbook('ops'));
+  const growth = growthAgent({ db, c, llm: momoLlm, web, cfg, log });
+  const ops = opsAgent({ db, c, llm: totoLlm, tracker, mimi, cfg, log });
   const bridge = mimiBridge({ c, mimi, cfg, log });
 
   const jobs = {
@@ -34,12 +40,12 @@ export function buildTeam(cfg, log = console) {
       ops: await drainQueue(c, 'ops', ops.handlers, { log }),
     }),
     'mimi.sync': () => c.run('mimi', 'sync', null, bridge.sync),
-    'growth.qualify': () => c.run('growth', 'qualify', llm, growth.qualifyEnquiries),
-    'growth.prospect': () => c.run('growth', 'prospect', llm, growth.findProspects),
-    'growth.drafts': () => c.run('growth', 'drafts', llm, growth.draftOutreach),
-    'growth.suggestPost': () => c.run('growth', 'suggest_post', llm, growth.suggestPost),
-    'ops.daily': () => c.run('ops', 'daily', llm, ops.dailyCheck),
-    'ops.weekly': () => c.run('ops', 'weekly', llm, ops.weeklyReport),
+    'growth.qualify': () => c.run('growth', 'qualify', momoLlm, growth.qualifyEnquiries),
+    'growth.prospect': () => c.run('growth', 'prospect', momoLlm, growth.findProspects),
+    'growth.drafts': () => c.run('growth', 'drafts', momoLlm, growth.draftOutreach),
+    'growth.suggestPost': () => c.run('growth', 'suggest_post', momoLlm, growth.suggestPost),
+    'ops.daily': () => c.run('ops', 'daily', totoLlm, ops.dailyCheck),
+    'ops.weekly': () => c.run('ops', 'weekly', totoLlm, ops.weeklyReport),
   };
   return { db, llm, web, mimi, tracker, jobs };
 }
@@ -68,8 +74,18 @@ async function check(cfg, team) {
   return out.some((l) => l.startsWith('FAIL')) ? 1 : 0;
 }
 
+function teamSummary() {
+  const out = [];
+  for (const p of Object.values(TEAM)) {
+    out.push(`${p.name}, ${p.title} (${p.animal})`, `  Mission: ${p.mission}`, '  Owns:', ...p.owns.map((x) => `    - ${x}`), '  Never:', ...p.never.map((x) => `    - ${x}`));
+    out.push('  KPIs:', ...KPIS.filter((k) => k.agent === p.id).map((k) => `    - ${k.label}`), '');
+  }
+  out.push('Hand-offs:', ...HANDOFFS.map((h) => `  ${TEAM[h.from].name} -> ${TEAM[h.to].name} (${h.kind}): ${h.when} ${h.then}`));
+  return out.join('\n');
+}
+
 async function loop(team, log = console) {
-  log.log(`[agents] started, ${SCHEDULE.length} jobs, time zone ${process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone}`);
+  log.log(`[agents] ${Object.values(TEAM).map((p) => `${p.name} (${p.title})`).join(', ')} started, ${SCHEDULE.length} jobs, time zone ${process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone}`);
   let stopping = false;
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { stopping = true; log.log('[agents] stopping after the current job'); });
   while (!stopping) {
@@ -96,6 +112,7 @@ async function main() {
   const team = buildTeam(cfg);
   const [cmd, arg] = process.argv.slice(2);
   if (cmd === 'check') process.exit(await check(cfg, team));
+  if (cmd === 'team') { console.log(teamSummary()); return; }
   const bad = problems(cfg);
   if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
   if (cmd === 'once') {
