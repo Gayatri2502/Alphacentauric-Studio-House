@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { toast } from "../lib/notify.js";
 import { Plus, Trash2, Pencil, Check, Clock, FileOutput } from "lucide-react";
 import { Card, Modal, EmptyState } from "./ui.jsx";
 import { uid, todayStr, fmtMoney, fmtDate } from "../lib/utils.js";
@@ -71,7 +72,7 @@ export default function TimeTracking({ data, currency, saveEntry, deleteEntry, c
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <h2 style={{ fontSize: 18, margin: 0, fontWeight: 700 }}>Time tracking</h2>
-        <button className="btn btn-primary" onClick={() => projects.length ? setModal({ data: null }) : alert("Add a project first.")}><Plus size={14} /> Log time</button>
+        <button className="btn btn-primary" onClick={() => projects.length ? setModal({ data: null }) : toast("Add a project first, then log time against it.", { tone: "info" })}><Plus size={14} /> Log time</button>
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 12, marginBottom: 18 }}>

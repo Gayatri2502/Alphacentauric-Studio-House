@@ -1,4 +1,5 @@
 import React, { useRef } from "react";
+import { ask, toast } from "../lib/notify.js";
 import { Upload, Download, FileJson, RotateCcw, Target, Info } from "lucide-react";
 import { Card, ExportMenu } from "./ui.jsx";
 import { CURRENCIES, downloadBlob, fileToBase64, fmtMoney, invoicePaid } from "../lib/utils.js";
@@ -29,11 +30,12 @@ export default function Settings({ data, currency, updateBusiness, updateGoals, 
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
-      if (confirm("This will replace all current data with the imported backup. Continue?")) {
+      if (await ask("Everything in this workspace will be replaced with the backup you chose.", { title: "Import this backup?", confirmText: "Replace data", danger: true })) {
         replaceAllData(parsed);
+        toast("Backup imported.");
       }
     } catch {
-      alert("Could not read that file. Make sure it's a valid backup JSON.");
+      toast("Could not read that file. Choose a backup .json exported from this workspace.", { tone: "error" });
     }
     e.target.value = "";
   };
@@ -136,7 +138,7 @@ export default function Settings({ data, currency, updateBusiness, updateGoals, 
           ))}
           <div style={{ display: "flex", gap: 8, fontSize: 11.5, color: "var(--text-muted)", background: "var(--bg-soft)", padding: "8px 10px", borderRadius: 8, marginTop: 4 }}>
             <Info size={13} style={{ flexShrink: 0, marginTop: 1 }} />
-            These preferences are saved, but email reminders, push notifications and weekly digests are not connected yet.
+            These preferences are saved for later. Invoice reminders and digests don't send yet; client emails run from Client journey.
           </div>
         </Card>
       </div>
@@ -155,7 +157,7 @@ export default function Settings({ data, currency, updateBusiness, updateGoals, 
             </button>
             <input ref={importRef} type="file" accept="application/json" style={{ display: "none" }} onChange={onImport} />
           </div>
-          <button className="btn btn-ghost" style={{ color: "var(--danger)", width: "fit-content" }} onClick={() => { if (confirm("This clears everything and can't be undone. Continue?")) resetAllData(); }}>
+          <button className="btn btn-ghost" style={{ color: "var(--danger)", width: "fit-content" }} onClick={async () => { if (await ask("This clears every invoice, client, lead and record. It can't be undone.", { title: "Reset all data?", confirmText: "Reset everything", danger: true })) { resetAllData(); toast("Workspace reset."); } }}>
             <RotateCcw size={14} /> Reset all data
           </button>
           <div style={{ fontSize: 11.5, color: "var(--text-muted)", background: "var(--bg-soft)", padding: "8px 10px", borderRadius: 8 }}>

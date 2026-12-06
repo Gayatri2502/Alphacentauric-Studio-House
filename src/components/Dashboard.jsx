@@ -7,7 +7,7 @@ import { TrendingUp, TrendingDown, Wallet, AlertCircle, ArrowUpRight } from "luc
 import { Card, Metric, StatusPill } from "./ui.jsx";
 import { fmtMoney, fmtDate, invoiceTotal, invoicePaid, invoiceBalance, effectiveStatus, todayStr } from "../lib/utils.js";
 
-const PIE_COLORS = ["#5B7CFA", "#F59E0B", "#22C55E", "#EF4444", "#A78BFA", "#38BDF8", "#EC4899", "#94A3B8"];
+const PIE_COLORS = ["#9DFF3A", "#F1C76A", "#9EC1FF", "#FF8F80", "#6FD6C5", "#D4D7CF", "#C9A7FF", "#8B8E86"];
 
 export default function Dashboard({ data, currency }) {
   const { invoices, expenses, payments, clients } = data;
@@ -73,7 +73,7 @@ export default function Dashboard({ data, currency }) {
             <div className="mono" style={{ fontSize: 18, fontWeight: 700, color: "var(--success)" }}>{fmtMoney(totals.received, currency)} <span style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 500 }}>income</span></div>
             <div className="mono" style={{ fontSize: 18, fontWeight: 700, color: "var(--danger)" }}>{fmtMoney(totalExpenses, currency)} <span style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 500 }}>expenses</span></div>
           </div>
-          <div style={{ height: 220 }}>
+          <div style={{ height: 190 }}>
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={monthly}>
                 <defs>

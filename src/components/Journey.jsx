@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ask, toast, settle } from '../lib/notify.js';
 import { Send, Clock3, CheckCircle2, AlertTriangle, Zap, Pause, Play, Mail, Plus, X, ShieldCheck, CalendarClock, Inbox, Sparkles } from 'lucide-react';
 import { Modal } from './ui.jsx';
 import {
@@ -29,15 +30,14 @@ export default function Journey({ leads = [], settings: rawSettings, sent = {}, 
   const sentRecent = Object.values(sent).filter(r => r.status === 'sent' && new Date(now) - new Date(r.at) < 30 * 86400000).length;
   const selected = rows.find(r => r.lead.id === openLead);
 
-  const skip = (e, manual) => saveLead({ ...e.lead, journey: { ...(e.lead.journey || {}), skipped: { ...(e.lead.journey?.skipped || {}), [e.key]: { at: nowIso(), manual: !!manual } } } });
+  const skip = (e, manual) => { toast(manual ? `${e.eventId} marked as handled.` : `${e.eventId} skipped for ${e.lead.name}.`, { tone: 'info' }); return saveLead({ ...e.lead, journey: { ...(e.lead.journey || {}), skipped: { ...(e.lead.journey?.skipped || {}), [e.key]: { at: nowIso(), manual: !!manual } } } }); };
 
   return (
     <div className="journey">
-      <header className="journey-hero glass">
+      <header className="page-heading journey-head">
         <div>
-          <p className="eyebrow">CLIENT JOURNEY</p>
-          <h1>From first enquiry to signed-off project</h1>
-          <p>31 emails across 9 stages. Reminders and confirmations go out on their own; anything about money, contracts or scope waits for your click.</p>
+          <h1>Client journey</h1>
+          <p>Every email from first enquiry to sign-off. Anything about money, contracts or scope waits for you.</p>
         </div>
         <AutomationSwitch settings={settings} updateSettings={updateSettings} />
       </header>
@@ -45,10 +45,10 @@ export default function Journey({ leads = [], settings: rawSettings, sent = {}, 
       {!settings.sender.name && <div className="journey-alert glass"><AlertTriangle size={16} /> Add your name and booking link under <button className="link-btn" onClick={() => setTab('rules')}>Rules &amp; sender</button> so every email is signed properly. Emails with missing details are never sent automatically.</div>}
       {sentError && <div className="journey-alert glass"><AlertTriangle size={16} /> {sentError}</div>}
 
-      <div className="journey-metrics">
+      <div className="journey-stats glass">
         <Metric icon={Inbox} label="Waiting for you" value={approval.length} tone="warning" />
         <Metric icon={Zap} label="Sending automatically" value={autoDue.length} tone="info" />
-        <Metric icon={CalendarClock} label="Scheduled, next 7 days" value={upcoming.length} tone="violet" />
+        <Metric icon={CalendarClock} label="Next 7 days" value={upcoming.length} tone="violet" />
         <Metric icon={CheckCircle2} label="Sent, last 30 days" value={sentRecent} tone="success" />
       </div>
 
@@ -78,14 +78,14 @@ export default function Journey({ leads = [], settings: rawSettings, sent = {}, 
 }
 
 function Metric({ icon: Icon, label, value, tone }) {
-  return <div className="journey-metric glass"><span className={`journey-metric-icon tone-${tone}`}><Icon size={17} /></span><div><strong>{value}</strong><small>{label}</small></div></div>;
+  return <div className="journey-stat"><Icon size={15} className={`tone-text-${tone}`} /><strong>{value}</strong><small>{label}</small></div>;
 }
 
 function AutomationSwitch({ settings, updateSettings }) {
   const on = !!settings.activatedAt;
-  const toggle = () => {
-    if (on) { if (confirm('Switch off automatic emails? Approval emails still work.')) updateSettings({ activatedAt: null }); return; }
-    if (confirm('Switch on automatic emails? Only events from now on are emailed; nothing that happened earlier is sent.')) updateSettings({ activatedAt: nowIso() });
+  const toggle = async () => {
+    if (on) { if (await ask('Emails that need your approval still work.', { title: 'Switch off automatic emails?', confirmText: 'Switch off' })) { updateSettings({ activatedAt: null }); toast('Automatic emails switched off.', { tone: 'info' }); } return; }
+    if (await ask('Only events from now on are emailed. Nothing that happened earlier is sent.', { title: 'Switch on automatic emails?', confirmText: 'Switch on' })) { updateSettings({ activatedAt: nowIso() }); toast('Automatic emails are on.'); }
   };
   return (
     <div className={`automation-switch ${on ? 'on' : ''}`}>
@@ -128,10 +128,11 @@ function Composer({ event, settings, sent, onClose, onManual }) {
   const missing = renderTemplate(event.template, buildContext(event.lead, settings, extraCtx(event), sent)).missing;
   const apply = next => { setFields(next); const r = renderTemplate(event.template, buildContext(event.lead, settings, { ...extraCtx(event), ...next }, sent)); setSubject(r.subject); setBody(r.body); };
   const send = async () => {
-    if (!confirm(`Send "${subject}" to ${event.lead.email}?`)) return;
+    if (!(await ask(`"${subject}" goes to ${event.lead.email}.`, { title: 'Send this email?', confirmText: 'Send email' }))) return;
     setState({ busy: true, msg: '' });
-    try { const r = await sendJourneyEmail({ leadId: event.lead.id, key: event.key, subject, body }); setState({ busy: false, msg: r.alreadySent ? 'This email had already been sent.' : 'Sent.' }); setTimeout(onClose, 900); }
-    catch (e) { setState({ busy: false, msg: e.message || 'Delivery could not be confirmed.' }); }
+    const t = toast(`Sending to ${event.lead.name}…`, { tone: 'loading' });
+    try { const r = await sendJourneyEmail({ leadId: event.lead.id, key: event.key, subject, body }); settle(t, r.alreadySent ? 'This email had already been sent.' : `Email sent to ${event.lead.name}.`, r.alreadySent ? 'info' : 'success'); setState({ busy: false, msg: '' }); onClose(); }
+    catch (e) { settle(t, e.message || 'Delivery could not be confirmed.', 'error'); setState({ busy: false, msg: e.message || 'Delivery could not be confirmed.' }); }
   };
   const unfilled = (`${subject}\n${body}`.match(/\[[a-z_]+\]/g) || []);
   return (
@@ -451,8 +452,8 @@ function ProjectStatus({ f, setFacts }) {
       </div>
       <div className="client-actions">
         {f.status ? <button className="btn" onClick={() => setFacts({ status: null, statusChangedAt: nowIso() })}><Play size={14} /> Resume project</button> : <>
-          <button className="btn" onClick={() => confirm('Put this project on hold? Other emails stop and a pause note (E31) is drafted.') && setFacts({ status: 'paused', statusChangedAt: nowIso(), statusNote: note, billingNote: billing })}><Pause size={14} /> Put on hold</button>
-          <button className="btn btn-ghost" onClick={() => confirm('Cancel this project? Other emails stop and a closure note (E31) is drafted.') && setFacts({ status: 'cancelled', statusChangedAt: nowIso(), statusNote: note, billingNote: billing })}><X size={14} /> Cancel project</button>
+          <button className="btn" onClick={async () => (await ask('Other emails stop and a pause note (E31) is drafted for your approval.', { title: 'Put this project on hold?', confirmText: 'Put on hold', danger: false })) && setFacts({ status: 'paused', statusChangedAt: nowIso(), statusNote: note, billingNote: billing })}><Pause size={14} /> Put on hold</button>
+          <button className="btn btn-ghost" onClick={async () => (await ask('Other emails stop and a closure note (E31) is drafted for your approval.', { title: 'Cancel this project?', confirmText: 'Cancel project', danger: true })) && setFacts({ status: 'cancelled', statusChangedAt: nowIso(), statusNote: note, billingNote: billing })}><X size={14} /> Cancel project</button>
         </>}
       </div>
     </section>

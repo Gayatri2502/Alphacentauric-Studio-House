@@ -21,6 +21,8 @@ import Payments from "./components/Payments.jsx";
 import Reports from "./components/Reports.jsx";
 import CalendarView from "./components/Calendar.jsx";
 import Settings from "./components/Settings.jsx";
+import Notifications from "./components/Notifications.jsx";
+import { ask, toast } from "./lib/notify.js";
 import { emptyData, uid, todayStr, effectiveStatus, invoiceBalance } from "./lib/utils.js";
 import { exportRows } from "./lib/exporters.js";
 
@@ -93,6 +95,7 @@ export default function App() {
         }
         setCloudError('');
       }).catch(error => {
+        toast(error.message === 'conflict' ? 'This workspace changed on another device.' : 'Changes could not be saved. Check your connection.', { tone: 'error', title: 'Not saved' });
         setCloudError(error.message === 'conflict' ? 'This workspace changed on another device. Export your data from Settings, then reload to prevent overwriting newer changes.' : 'Changes could not be saved. Check your connection and export a backup before leaving.');
       });
     }, 700);
@@ -105,40 +108,45 @@ export default function App() {
   const currency = data.business.defaultCurrency || "USD";
 
   const saveInvoice = (inv) => {
+    toast("Invoice saved.");
     const exists = data.invoices.some((i) => i.id === inv.id);
     update((d) => ({
       invoices: exists ? d.invoices.map((i) => (i.id === inv.id ? inv : i)) : [...d.invoices, inv],
       invoiceSeq: exists ? d.invoiceSeq : d.invoiceSeq + 1,
     }));
   };
-  const deleteInvoice = (id) => update((d) => ({ invoices: d.invoices.filter((i) => i.id !== id), payments: d.payments.filter((p) => p.invoiceId !== id) }));
+  const deleteInvoice = async (id) => { if (!(await ask('Its payments are removed too. This can\'t be undone.', { title: 'Delete this invoice?', confirmText: 'Delete', danger: true }))) return; toast('Invoice deleted.'); update((d) => ({ invoices: d.invoices.filter((i) => i.id !== id), payments: d.payments.filter((p) => p.invoiceId !== id) })); };
 
   const saveExpense = (exp) => {
+    toast("Expense saved.");
     const exists = data.expenses.some((e) => e.id === exp.id);
     update((d) => ({ expenses: exists ? d.expenses.map((e) => (e.id === exp.id ? exp : e)) : [...d.expenses, exp] }));
   };
-  const deleteExpense = (id) => update((d) => ({ expenses: d.expenses.filter((e) => e.id !== id) }));
+  const deleteExpense = async (id) => { if (!(await ask('This can\'t be undone.', { title: 'Delete this expense?', confirmText: 'Delete', danger: true }))) return; toast('Expense deleted.'); update((d) => ({ expenses: d.expenses.filter((e) => e.id !== id) })); };
 
   const saveClient = (cl) => {
+    toast("Client saved.");
     const exists = data.clients.some((c) => c.id === cl.id);
     update((d) => ({ clients: exists ? d.clients.map((c) => (c.id === cl.id ? cl : c)) : [...d.clients, cl] }));
   };
-  const deleteClient = (id) => update((d) => ({ clients: d.clients.filter((c) => c.id !== id) }));
+  const deleteClient = async (id) => { if (!(await ask('This can\'t be undone.', { title: 'Delete this client?', confirmText: 'Delete', danger: true }))) return; toast('Client deleted.'); update((d) => ({ clients: d.clients.filter((c) => c.id !== id) })); };
 
   const saveProject = (p) => {
+    toast("Project saved.");
     const exists = data.projects.some((x) => x.id === p.id);
     update((d) => ({ projects: exists ? d.projects.map((x) => (x.id === p.id ? p : x)) : [...d.projects, p] }));
   };
-  const deleteProject = (id) => update((d) => ({ projects: d.projects.filter((p) => p.id !== id) }));
+  const deleteProject = async (id) => { if (!(await ask('This can\'t be undone.', { title: 'Delete this project?', confirmText: 'Delete', danger: true }))) return; toast('Project deleted.'); update((d) => ({ projects: d.projects.filter((p) => p.id !== id) })); };
 
   const saveEntry = (t) => {
+    toast("Time entry saved.");
     const exists = data.timeEntries.some((x) => x.id === t.id);
     update((d) => ({ timeEntries: exists ? d.timeEntries.map((x) => (x.id === t.id ? t : x)) : [...d.timeEntries, t] }));
   };
-  const deleteEntry = (id) => update((d) => ({ timeEntries: d.timeEntries.filter((t) => t.id !== id) }));
+  const deleteEntry = async (id) => { if (!(await ask('This can\'t be undone.', { title: 'Delete this time entry?', confirmText: 'Delete', danger: true }))) return; toast('Time entry deleted.'); update((d) => ({ timeEntries: d.timeEntries.filter((t) => t.id !== id) })); };
 
-  const savePayment = (p) => update((d) => ({ payments: [...d.payments, p] }));
-  const deletePayment = (id) => update((d) => ({ payments: d.payments.filter((p) => p.id !== id) }));
+  const savePayment = (p) => { toast("Payment recorded."); update((d) => ({ payments: [...d.payments, p] })); };
+  const deletePayment = async (id) => { if (!(await ask('This can\'t be undone.', { title: 'Delete this payment?', confirmText: 'Delete', danger: true }))) return; toast('Payment deleted.'); update((d) => ({ payments: d.payments.filter((p) => p.id !== id) })); };
 
   const convertToInvoice = (clientId, entries) => {
     const items = entries.map((t) => ({ id: uid(), desc: t.description, qty: Number(t.hours) || 0, rate: Number(t.rate) || 0 }));
@@ -196,9 +204,10 @@ export default function App() {
   if (!ready) return <div className="loading">{cloudError || 'Loading your workspace…'} <button className="btn" onClick={() => signOut(auth)}>Sign out</button></div>;
   return (
     <div className="app" data-theme={data.theme} data-section={tab}>
+      <Notifications />
       <Sidebar tab={tab} setTab={setTab} businessName={data.business.name} />
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
-        <Topbar session={session} onSignOut={() => { if (confirm("Sign out of your workspace?")) signOut(auth); }} theme={data.theme} setTheme={setTheme} search={search} setSearch={setSearch} business={data.business} reminders={reminderCount} />
+        <Topbar session={session} onSignOut={async () => { if (await ask("You'll need to sign in again to open your workspace.", { title: "Sign out?", confirmText: "Sign out" })) signOut(auth); }} theme={data.theme} setTheme={setTheme} search={search} setSearch={setSearch} business={data.business} reminders={reminderCount} />
         <div className="scrollbar" style={{ flex: 1, overflowY: "auto", padding: 24 }}>
           {cloudError && <div role="alert" className="cloud-error">{cloudError}</div>}
           {tab === "documents" && <Documents />}
