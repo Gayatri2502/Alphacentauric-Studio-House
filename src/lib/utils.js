@@ -1,5 +1,5 @@
 export const uid = () => Math.random().toString(36).slice(2, 10);
-export const todayStr = () => new Date().toISOString().slice(0, 10);
+export const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 
 export const CURRENCIES = ["USD", "EUR", "GBP", "INR", "CAD", "AUD"];
 export const CURRENCY_SYMBOLS = { USD: "$", EUR: "\u20AC", GBP: "\u00A3", INR: "\u20B9", CAD: "CA$", AUD: "A$" };
@@ -27,11 +27,12 @@ export function fmtDate(d) {
 
 export function emptyData() {
   return {
-    theme: "dark",
+    theme: "light",
     business: {
-      name: "Your Business", email: "", address: "", taxId: "", logo: "",
-      bankDetails: "", defaultCurrency: "USD", defaultTaxRate: 0,
+      name: "Alphacentauric Studio", email: "", address: "", taxId: "", logo: "",
+      bankDetails: "", defaultCurrency: "INR", defaultTaxRate: 0,
     },
+    leads: [],
     clients: [],
     projects: [],
     invoices: [],

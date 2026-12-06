@@ -8,7 +8,7 @@ function PaymentForm({ invoices, clientsById, payments, onSave, onCancel }) {
   const [form, setForm] = useState({ id: uid(), invoiceId: unpaidInvoices[0]?.id || "", date: todayStr(), amount: "", method: PAYMENT_METHODS[0], notes: "" });
   const invoice = invoices.find((i) => i.id === form.invoiceId);
   const balance = invoice ? invoiceBalance(invoice, payments) : 0;
-  const canSave = form.invoiceId && Number(form.amount) > 0;
+  const canSave = form.invoiceId && Number(form.amount) > 0 && Number(form.amount) <= balance;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div>
@@ -19,6 +19,7 @@ function PaymentForm({ invoices, clientsById, payments, onSave, onCancel }) {
           </select>
         )}
       </div>
+      {invoice && Number(form.amount) > balance && <div role="alert" style={{color:"var(--danger)",fontSize:12}}>Payment cannot exceed the invoice balance.</div>}
       {invoice && <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Balance due: <strong className="mono">{fmtMoney(balance, invoice.currency)}</strong></div>}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         <div>
@@ -52,13 +53,14 @@ function PaymentForm({ invoices, clientsById, payments, onSave, onCancel }) {
 
 export default function Payments({ data, currency, savePayment, deletePayment }) {
   const [modal, setModal] = useState(false);
+  const [clientId, setClientId] = useState(null);
   const { payments, invoices, clients } = data;
   const clientsById = Object.fromEntries(clients.map((c) => [c.id, c]));
   const invoicesById = Object.fromEntries(invoices.map((i) => [i.id, i]));
   const totalCollected = payments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
 
   return (
-    <div>
+    <div className="payments-page">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <h2 style={{ fontSize: 18, margin: 0, fontWeight: 700 }}>Payments</h2>
         <button className="btn btn-primary" onClick={() => setModal(true)}><Plus size={14} /> Record payment</button>
@@ -69,7 +71,7 @@ export default function Payments({ data, currency, savePayment, deletePayment })
       </Card>
       {payments.length === 0 ? <EmptyState text="No payments recorded yet." /> : (
         <div className="scrollbar" style={{ overflowX: "auto" }}>
-          <table className="data-table">
+          <table className="data-table payments-table">
             <thead><tr>{["Date", "Invoice", "Client", "Method", "Amount", "Notes", ""].map((h) => <th key={h} className="label" style={{ marginBottom: 0 }}>{h}</th>)}</tr></thead>
             <tbody>
               {[...payments].sort((a, b) => b.date.localeCompare(a.date)).map((p) => {
@@ -78,7 +80,7 @@ export default function Payments({ data, currency, savePayment, deletePayment })
                   <tr key={p.id}>
                     <td>{fmtDate(p.date)}</td>
                     <td>{inv ? `#${inv.number}` : "\u2014"}</td>
-                    <td>{inv ? clientsById[inv.clientId]?.name : "\u2014"}</td>
+                    <td>{inv && clientsById[inv.clientId] ? <button className="btn btn-ghost" onClick={() => setClientId(inv.clientId)}>{clientsById[inv.clientId].name}</button> : "—"}</td>
                     <td style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5 }}><CreditCard size={12} />{p.method}</td>
                     <td className="mono" style={{ color: "var(--success)" }}>{fmtMoney(p.amount, inv?.currency || currency)}</td>
                     <td style={{ fontSize: 12, color: "var(--text-muted)" }}>{p.notes}</td>
@@ -92,6 +94,11 @@ export default function Payments({ data, currency, savePayment, deletePayment })
           </table>
         </div>
       )}
+      {clientId && clientsById[clientId] && <Modal title={`${clientsById[clientId].name} · Payment history`} onClose={() => setClientId(null)} wide>
+        <p style={{color:"var(--text-secondary)"}}>{clientsById[clientId].company || clientsById[clientId].email}</p>
+        <p>Payments are linked to invoices. Advance payments are shown in the history when recorded against an invoice; they are not separately classified.</p>
+        {invoices.filter(i=>i.clientId===clientId).length===0 ? <EmptyState text="No invoices for this client." /> : invoices.filter(i=>i.clientId===clientId).map(inv=><Card key={inv.id} style={{padding:16,marginBottom:12}}><div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><strong>Invoice #{inv.number} · {inv.status}</strong><span>{fmtMoney(invoiceTotal(inv),inv.currency)}</span></div><div style={{color:'var(--text-secondary)',marginTop:8}}>Paid {fmtMoney(invoicePaid(inv,payments),inv.currency)} · Remaining {fmtMoney(invoiceBalance(inv,payments),inv.currency)} · Due {fmtDate(inv.dueDate)}</div>{payments.filter(p=>p.invoiceId===inv.id).map(p=><div key={p.id} style={{borderTop:'1px solid var(--border)',paddingTop:8,marginTop:8,fontSize:13}}>{fmtDate(p.date)} · {p.method} · {fmtMoney(p.amount,inv.currency)} {p.notes?`· ${p.notes}`:''}</div>)}</Card>)}
+      </Modal>}
       {modal && (
         <Modal title="Record payment" onClose={() => setModal(false)}>
           <PaymentForm invoices={invoices} clientsById={clientsById} payments={payments} onSave={(p) => { savePayment(p); setModal(false); }} onCancel={() => setModal(false)} />

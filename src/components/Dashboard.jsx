@@ -17,7 +17,7 @@ export default function Dashboard({ data, currency }) {
     const t = invoiceTotal(inv);
     const st = effectiveStatus(inv, payments);
     acc.invoiced += t;
-    if (st === "paid" || st === "partial") acc.received += invoicePaid(inv, payments);
+    if (st !== "draft") acc.received += invoicePaid(inv, payments);
     if (st !== "draft") acc.outstanding += invoiceBalance(inv, payments);
     return acc;
   }, { invoiced: 0, received: 0, outstanding: 0 }), [invoices, payments]);
@@ -29,15 +29,15 @@ export default function Dashboard({ data, currency }) {
     const map = {}; const now = new Date();
     for (let i = 5; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const key = d.toLocaleDateString(undefined, { month: "short" });
-      map[key] = { month: key, income: 0, expenses: 0 };
+      const key = `${d.getFullYear()}-${d.getMonth()}`;
+      map[key] = { month: d.toLocaleDateString(undefined, { month: "short" }), income: 0, expenses: 0 };
     }
     payments.forEach((p) => {
-      const key = new Date(p.date + "T00:00:00").toLocaleDateString(undefined, { month: "short" });
+      const d = new Date(p.date + "T00:00:00"); const key = `${d.getFullYear()}-${d.getMonth()}`;
       if (map[key]) map[key].income += Number(p.amount) || 0;
     });
     expenses.forEach((e) => {
-      const key = new Date(e.date + "T00:00:00").toLocaleDateString(undefined, { month: "short" });
+      const d = new Date(e.date + "T00:00:00"); const key = `${d.getFullYear()}-${d.getMonth()}`;
       if (map[key]) map[key].expenses += Number(e.amount) || 0;
     });
     return Object.values(map);
@@ -56,15 +56,15 @@ export default function Dashboard({ data, currency }) {
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 5);
 
   return (
-    <div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginBottom: 20 }}>
+    <div className="studio-dashboard">
+      <div className="dashboard-metrics" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginBottom: 20 }}>
         <Metric label="Total income" value={fmtMoney(totals.received, currency)} icon={TrendingUp} tone="success" sub="Payments received" />
         <Metric label="Total expenses" value={fmtMoney(totalExpenses, currency)} icon={Wallet} tone="warning" sub={`${expenses.length} logged`} />
         <Metric label="Profit" value={fmtMoney(profit, currency)} icon={profit >= 0 ? TrendingUp : TrendingDown} tone={profit >= 0 ? "success" : "danger"} sub="Income minus expenses" />
         <Metric label="Outstanding" value={fmtMoney(totals.outstanding, currency)} icon={AlertCircle} tone="danger" sub={`${invoices.filter(i => effectiveStatus(i, payments) !== "paid" && i.status !== "draft").length} invoices pending`} />
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: 14, marginBottom: 20 }}>
+      <div className="dashboard-charts" style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: 14, marginBottom: 20 }}>
         <Card style={{ padding: "18px 20px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
             <div className="label" style={{ marginBottom: 0 }}>Cash flow overview</div>
@@ -131,7 +131,7 @@ export default function Dashboard({ data, currency }) {
         </Card>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 14 }}>
+      <div className="dashboard-lists" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 14 }}>
         <Card style={{ padding: "16px 18px" }}>
           <div className="label" style={{ marginBottom: 10 }}>Recent invoices</div>
           {recentInvoices.length === 0 ? <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>No invoices yet.</div> : recentInvoices.map((inv) => (

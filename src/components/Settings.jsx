@@ -136,7 +136,7 @@ export default function Settings({ data, currency, updateBusiness, updateGoals, 
           ))}
           <div style={{ display: "flex", gap: 8, fontSize: 11.5, color: "var(--text-muted)", background: "var(--bg-soft)", padding: "8px 10px", borderRadius: 8, marginTop: 4 }}>
             <Info size={13} style={{ flexShrink: 0, marginTop: 1 }} />
-            These preferences are saved, but this project runs entirely in your browser with no server, so it can't actually send emails or push notifications. Wire these into an email/notification service if you deploy a backend.
+            These preferences are saved, but email reminders, push notifications and weekly digests are not connected yet.
           </div>
         </Card>
       </div>
@@ -159,7 +159,7 @@ export default function Settings({ data, currency, updateBusiness, updateGoals, 
             <RotateCcw size={14} /> Reset all data
           </button>
           <div style={{ fontSize: 11.5, color: "var(--text-muted)", background: "var(--bg-soft)", padding: "8px 10px", borderRadius: 8 }}>
-            Data is stored locally in this browser (localStorage). Backup and restore lets you move data between browsers or devices, since there's no cloud sync without a backend.
+            Workspace data syncs to Firestore when saved. Export a backup regularly; if another device changes the workspace, preserve your unsaved changes before reloading.
           </div>
         </Card>
       </div>

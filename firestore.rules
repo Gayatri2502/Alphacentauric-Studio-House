@@ -1,0 +1,19 @@
+rules_version = '2';
+// workspaces/{uid}: data is a JSON string (maximum 900,000 characters), revision is an integer.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAlpha(uid) {
+      return request.auth != null && request.auth.uid == 'vWP5NpBlpxWTUC0EffQylsDcW0A2' && uid == request.auth.uid;
+    }
+    function validWorkspace(data) {
+      return data.keys().hasOnly(['data', 'revision']) && data.keys().hasAll(['data', 'revision'])
+        && data.data is string && data.data.size() <= 900000 && data.revision is int && data.revision > 0;
+    }
+    match /workspaces/{uid} {
+      allow get: if isAlpha(uid);
+      allow create: if isAlpha(uid) && validWorkspace(request.resource.data) && request.resource.data.revision == 1;
+      allow update: if isAlpha(uid) && validWorkspace(request.resource.data) && request.resource.data.revision == resource.data.revision + 1;
+      allow list, delete: if false;
+    }
+  }
+}

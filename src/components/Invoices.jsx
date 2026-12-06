@@ -73,7 +73,8 @@ function InvoiceForm({ initial, clients, projects, onSave, onCancel, nextNumber,
           </select>
         </div>
         <div>
-          <label className="label">Recurring</label>
+          <label className="label">Recurring (tracking only)</label>
+          <div style={{fontSize:11,color:"var(--text-muted)",marginBottom:4}}>Recurring invoices are not generated automatically.</div>
           <select className="input" value={form.recurring} onChange={(e) => setForm({ ...form, recurring: e.target.value })}>
             {RECURRING_INTERVALS.map((r) => <option key={r} value={r}>{r === "none" ? "One-time" : r}</option>)}
           </select>

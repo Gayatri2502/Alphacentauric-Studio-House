@@ -1,0 +1,4 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {reminderDates,canSendReminder}=require('../reminders.cjs');
+test('business days skip weekends and payment reminders use due date',()=>{assert.deepEqual(reminderDates('brief','2026-01-02T04:30:00Z').map(x=>x.toISOString()),['2026-01-07T04:30:00.000Z','2026-01-13T04:30:00.000Z']);assert.deepEqual(reminderDates('payment','2026-01-08T04:30:00Z').map(x=>x.toISOString()),['2026-01-06T04:30:00.000Z','2026-01-08T04:30:00.000Z','2026-01-15T04:30:00.000Z']);});
+test('resolved, paused, fully paid and expired items do not send',()=>{let base={status:'pending',dueAt:'2026-01-01T00:00:00Z',kind:'payment',balance:10},now=new Date('2026-01-09T00:00:00Z');assert.equal(canSendReminder(base,now),true);for(const overrides of [{resolved:true},{paused:true},{balance:0},{status:'sent'},{kind:'quote',validUntil:'2026-01-05T00:00:00Z'}])assert.equal(canSendReminder({...base,...overrides},now),false);});

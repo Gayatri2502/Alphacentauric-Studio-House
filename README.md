@@ -1,71 +1,19 @@
-# Freelance. — Invoice & Expense Tracker
+# Alphacentauric Studio workspace
 
-A full freelancer invoice, expense, project, and time-tracking app built with React + Vite. Runs entirely in your browser, no backend required.
+React/Vite freelancer tracker with clients, projects, invoices, expenses, time entries, payments, reports, a calendar, and the supplied document templates. The code now uses Firebase Authentication and Firestore instead of Supabase.
 
-## Getting started
+## Current status
 
-```bash
-npm install
-npm run dev
-```
+Firebase project `alphacentauric-tracker-2026` and its web app have been created. Authentication and Firestore have not been initialized: the Firebase initialization tool was rejected by the environment's automatic approval policy. The Alpha account, database, security rules, and live tests remain outstanding. The application will not sign in or save data until setup is completed.
 
-Then open the local URL Vite prints (usually http://localhost:5173).
+## Development
 
-To build for production / static hosting:
+Run `npm install` and `npm run dev`. `npm run build` builds the frontend. After the Alpha Firebase user is provisioned, copy `.env.example` to `.env.local` and set its email and UID. The UI accepts the username `Alpha` and maps it to that email. The UID must also be enforced in server-side Firestore rules before the database can safely be used. Public signup must not be enabled without server-side restrictions; the application must retain the single-user access requirement. Never commit a password or service-account secret.
 
-```bash
-npm run build
-npm run preview
-```
+## Data behavior
 
-The `dist/` folder can be deployed to any static host (Netlify, Vercel, GitHub Pages, S3, etc).
+The existing create, edit and delete operations update one Firestore workspace document. Saves use a transaction and revision check to detect concurrent changes; if there is a conflict, export a backup before reloading. Firestore documents have a size limit; the existing base64 receipt upload and an ever-growing workspace will exceed it, so dedicated Cloud Storage and per-record collections are required before production use. The PDF templates are blank source documents; they are not automatically filled or signed. Payment processing, outbound notifications, paid subscriptions, and tax-compliant automation are not implemented. Financial output requires professional review. Production dependency vulnerabilities remain.
 
-## What's included
+## Lead workflow
 
-- **Dashboard** — income, expenses, profit, outstanding balances, cash flow chart, expense breakdown donut, recent invoices, top expenses, upcoming due-date reminders
-- **Invoices** — multi-line items, tax/GST, discounts, multiple currencies, payment terms, recurring flag, project linking, partial payments, auto status (draft/sent/partial/paid/overdue), invoice preview + real PDF export
-- **Expenses** — categories, payment method, receipt upload (stored as a data URL), billable-to-client flag, tax-deductible flag, search/filter
-- **Clients** — directory with contact info, computed revenue and invoice history per client
-- **Projects** — linked to clients, computed revenue/cost/profit from linked invoices and expenses
-- **Time tracking** — log billable hours, convert unbilled time into a draft invoice automatically
-- **Payments** — record payments against invoices (bank transfer, UPI, card, PayPal, wallet, cash, check), full payment history
-- **Reports** — profit & loss, income, expense, client revenue, project profitability, and tax summary reports, each exportable
-- **Calendar** — month view of invoice due dates
-- **Settings** — business profile & logo, default currency/tax rate, bank details, business goals with progress bars, notification preferences, full JSON backup/restore, CSV/Excel/JSON export everywhere
-- **Light / dark theme toggle** — dark is near-black, light is light blue & white (toggle in the top bar)
-- **Global search** — filters invoices, expenses, and clients as you type
-
-## Honest limitations
-
-This is a static front-end app with `localStorage` persistence — there's no server. A few things from a full commercial product (FreshBooks/Zoho-style) genuinely need backend infrastructure and are **not** implemented here:
-
-- Real online payments (UPI/card/wallet processing) — would need a payment gateway integration (Stripe, Razorpay, etc.)
-- Cloud sync across devices — would need a database + auth backend
-- User authentication / accounts / role-based access / team collaboration
-- Real email or push notifications — notification preferences are saved but not wired to a sending service
-- Receipt OCR / auto-scanning
-
-If you want any of these, the natural next step is adding a backend (e.g. Supabase, Firebase, or a small Node/Express API) — happy to help scaffold that separately.
-
-## Tech stack
-
-React 18, Vite, Recharts (charts), Papaparse (CSV), SheetJS/xlsx (Excel), jsPDF + html2canvas (PDF export), Lucide (icons). No CSS framework — plain CSS with theme variables in `src/index.css`.
-
-## Dashboard and data flow
-
-![Dashboard with empty sample data](dashboard.jpg)
-
-```mermaid
-flowchart LR
-  User --> UI[React workspace]
-  UI --> Invoices[Invoices and payments]
-  UI --> Work[Clients, projects and time]
-  UI --> Expenses[Expenses]
-  Invoices --> Dashboard[Dashboard and reports]
-  Work --> Dashboard
-  Expenses --> Dashboard
-  UI <--> Storage[Browser localStorage]
-  UI --> Export[PDF, CSV, Excel and JSON exports]
-```
-
-The screenshot shows a fresh local session without personal financial data.
+Leads & workflow records enquiries, a follow-up date, the current stage, and an activity history. It links to the relevant studio PDFs and requires a recorded approval before advancing a stage. This is a manual tracker only: it does not send email, attach completed documents, schedule meetings, verify payments, or run timers. Gmail/Calendar authorization, server-side scheduling, secure token storage, payment reconciliation, delivery status, and retry/idempotency are still needed. The current Firestore workspace is one revision-checked document; a conflict requires exporting unsaved local changes before reloading.

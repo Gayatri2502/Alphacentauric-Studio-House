@@ -1,0 +1,9 @@
+const test=require('node:test'); const assert=require('node:assert/strict');
+const {planQuote,followUpDecision,template,EVENTS}=require('../workflow.cjs');
+const {quotePdf}=require('../documents.cjs');
+const input={name:'Demo Client',email:'demo@example.com',businessName:'Example Provider',quoteNumber:'DEMO-01',description:'Design services',total:10000};
+test('production and test timing are isolated',()=>{const now=new Date('2026-01-01T00:00:00Z'); assert.equal(planQuote(input,now).dueAt,'2026-01-08T00:00:00.000Z'); assert.equal(planQuote(input,now,'test').dueAt,'2026-01-01T00:01:00.000Z'); assert.equal(planQuote(input,now).quote.advance,5000)});
+test('follow up only after due date and only outstanding balance',()=>{const now=new Date('2026-01-08T00:00:00Z'); assert.deepEqual(followUpDecision({advance:5000,received:2000,dueAt:now},now),{pending:3000,shouldSend:true}); assert.equal(followUpDecision({advance:5000,received:5000,dueAt:now},now).shouldSend,false)});
+test('every event has a message',()=>{for(const e of EVENTS){const x=template(e,input);assert.ok(x.subject && x.body.includes('Demo Client'))}});
+test('quote PDF is generated from the supplied form',async()=>{const b=await quotePdf(input); assert.equal(b.subarray(0,4).toString(),'%PDF')});
+test('onboarding brief contains client details and leaves client responses editable',async()=>{const {onboardingBriefPdf}=require('../documents.cjs');const {PDFDocument}=require('pdf-lib');const pdf=await PDFDocument.load(await onboardingBriefPdf({name:'Example Client',email:'client@example.com',phone:'123',service:'Design'}));const form=pdf.getForm();assert.equal(form.getTextField('cl_name').getText(),'Example Client');assert.equal(form.getTextField('cl_email').getText(),'client@example.com');assert.equal(form.getTextField('proj').getText(),'Design');});

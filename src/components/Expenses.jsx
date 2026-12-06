@@ -15,7 +15,7 @@ function ExpenseForm({ initial, clients, projects, onSave, onCancel, defaultCurr
   const onReceipt = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { alert("Please choose a receipt smaller than 2MB."); return; }
+    if (file.size > 300 * 1024) { alert("Please choose a receipt smaller than 300 KB. This workspace currently stores receipts in the database."); return; }
     const b64 = await fileToBase64(file);
     setForm({ ...form, receiptName: file.name, receiptData: b64 });
   };
