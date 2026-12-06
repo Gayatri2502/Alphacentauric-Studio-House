@@ -1,0 +1,1792 @@
+{
+  "name": "Mimi · 3 Publisher",
+  "id": "mimiPublisher001",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Note -40--420",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Mimi · Publisher\nEvery 5 minutes: takes APPROVED posts, asks the gateway for one job per platform, and runs each platform branch. Every branch ends in **Report result**, so the review page shows what worked and what failed.\n\nMedia is downloaded by Meta from your PUBLIC_BASE_URL (the tunnel). LinkedIn and YouTube receive the file directly from n8n.",
+        "width": 560,
+        "height": 260
+      },
+      "id": "mimiPublisher001-1",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/5 * * * *"
+            }
+          ]
+        }
+      },
+      "id": "mimiPublisher001-2",
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "name": "Load config",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "=http://gateway:8080/api/config",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "id": "mimiPublisher001-3",
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "name": "List approved posts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "=http://gateway:8080/api/posts?status=approved",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "id": "mimiPublisher001-4",
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "name": "One item per post",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.first().json.posts.map(p => ({ json: { id: p.id } }));"
+      },
+      "id": "mimiPublisher001-5",
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "name": "Claim post for publishing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "=http://gateway:8080/api/posts/{{ encodeURIComponent($json.id) }}/claim",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: \"approved\", to: \"publishing\" }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiPublisher001-6",
+      "position": [
+        960,
+        300
+      ]
+    },
+    {
+      "name": "Already being published",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {},
+      "id": "mimiPublisher001-7",
+      "position": [
+        1200,
+        500
+      ]
+    },
+    {
+      "name": "Get publish jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "=http://gateway:8080/api/posts/{{ encodeURIComponent($('One item per post').item.json.id) }}/jobs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "id": "mimiPublisher001-8",
+      "position": [
+        1200,
+        300
+      ]
+    },
+    {
+      "name": "Split jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.all().flatMap((it, i) => it.json.jobs.map(j => ({ json: j, pairedItem: { item: i } })));"
+      },
+      "id": "mimiPublisher001-9",
+      "position": [
+        1440,
+        300
+      ]
+    },
+    {
+      "name": "Route by platform",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 6,
+        "output": "={{ ['instagram','facebook','threads','linkedin','youtube','x'].indexOf($json.platform) }}"
+      },
+      "id": "mimiPublisher001-10",
+      "position": [
+        1680,
+        300
+      ]
+    },
+    {
+      "name": "Run now (manual)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "id": "mimiPublisher001-11",
+      "position": [
+        0,
+        480
+      ]
+    },
+    {
+      "name": "Report result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "=http://gateway:8080/api/posts/{{ encodeURIComponent($json.postId) }}/result",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "id": "mimiPublisher001-12",
+      "position": [
+        4360,
+        900
+      ]
+    },
+    {
+      "name": "Format failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const job = $('Split jobs').item.json;\nconst err = $json.error ?? $json;\nconst msg = (typeof err === 'string' ? err : [err.message, typeof err.description === 'string' ? err.description : ''].filter(Boolean).join(' | ')).slice(0, 1500);\nreturn { json: { postId: job.postId, platform: job.platform, ok: false, error: msg.trim() } };"
+      },
+      "id": "mimiPublisher001-13",
+      "position": [
+        4120,
+        1200
+      ]
+    },
+    {
+      "name": "IG: carousel?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.kind === 'carousel' ? 1 : 0 }}"
+      },
+      "id": "mimiPublisher001-14",
+      "position": [
+        1960,
+        0
+      ]
+    },
+    {
+      "name": "IG: container body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const j = $json;\nconst body = { caption: j.caption };\nif (j.kind === 'image') { body.image_url = j.url; if (j.altText) body.alt_text = j.altText; }\nif (j.kind === 'reel') { body.media_type = 'REELS'; body.video_url = j.url; body.share_to_feed = true; }\nif (j.kind === 'story') { body.media_type = 'STORIES'; if (j.isVideo) body.video_url = j.url; else body.image_url = j.url; delete body.caption; }\nreturn { json: { body } };"
+      },
+      "id": "mimiPublisher001-15",
+      "position": [
+        2200,
+        -80
+      ]
+    },
+    {
+      "name": "IG: create container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load config').first().json.endpoints.graph }}/{{ $('Load config').first().json.meta.igUserId }}/media",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "mimiMetaPage0001",
+          "name": "Meta Page Token"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiPublisher001-16",
+      "position": [
+        2440,
+        -80
+      ]
+    },
+    {
+      "name": "IG: carousel children",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// One output item per carousel child, each remembering which job it came from.\nreturn $input.all().flatMap((it, i) => it.json.children.map(c => ({\n  json: c.mediaType === 'VIDEO'\n    ? { is_carousel_item: true, media_type: 'VIDEO', video_url: c.url }\n    : { is_carousel_item: true, image_url: c.url },\n  pairedItem: { item: i }\n})));"
+      },
+      "id": "mimiPublisher001-17",
+      "position": [
+        2200,
+        140
+      ]
+    },
+    {
+      "name": "IG: create child",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load config').first().json.endpoints.graph }}/{{ $('Load config').first().json.meta.igUserId }}/media",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "mimiMetaPage0001",
+          "name": "Meta Page Token"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiPublisher001-18",
+      "position": [
+        2440,
+        140
+      ]
+    },
+    {
+      "name": "IG: let children process",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ 45 }}",
+        "unit": "seconds"
+      },
+      "webhookId": "ig-let-children-process-wait",
+      "id": "mimiPublisher001-19",
+      "position": [
+        2680,
+        140
+      ]
+    },
+    {
+      "name": "IG: carousel body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Group the child container ids back into one carousel per post.\nconst groups = {};\n$input.all().forEach((it, i) => {\n  const job = $('Split jobs').itemMatching(i).json;\n  const g = (groups[job.postId] ??= { job, ids: [], first: i });\n  g.ids.push(it.json.id);\n});\nreturn Object.values(groups).map(g => ({\n  json: { body: { media_type: 'CAROUSEL', children: g.ids.join(','), caption: g.job.caption } },\n  pairedItem: { item: g.first }\n}));"
+      },
+      "id": "mimiPublisher001-20",
+      "position": [
+        2920,
+        140
+      ]
+    },
+    {
+      "name": "IG: create carousel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load config').first().json.endpoints.graph }}/{{ $('Load config').first().json.meta.igUserId }}/media",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "mimiMetaPage0001",
+          "name": "Meta Page Token"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiPublisher001-21",
+      "position": [
+        3160,
+        140
+      ]
+    },
+    {
+      "name": "IG: wait for processing",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ $('Split jobs').item.json.isVideo || $('Split jobs').item.json.kind === 'carousel' ? 30 : 10 }}",
+        "unit": "seconds"
+      },
+      "webhookId": "ig-wait-for-processing-wait",
+      "id": "mimiPublisher001-22",
+      "position": [
+        3400,
+        0
+      ]
+    },
+    {
+      "name": "IG: check status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Load config').first().json.endpoints.graph }}/{{ $json.id }}?fields=status_code,id",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "mimiMetaPage0001",
+          "name": "Meta Page Token"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiPublisher001-23",
+      "position": [
+        3640,
+        0
+      ]
+    },
+    {
+      "name": "IG: decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const s = $json.status_code;\nconst attempt = $runIndex + 1;\nif (s === 'FINISHED') return { json: { route: 0, id: $json.id } };\nif ((s === 'IN_PROGRESS' || !s) && attempt < 10) return { json: { route: 1, id: $json.id } };\nreturn { json: { route: 2, error: 'Instagram container status ' + s + ' after ' + attempt + ' checks (container ' + $json.id + ')' } };"
+      },
+      "id": "mimiPublisher001-24",
+      "position": [
+        3880,
+        0
+      ]
+    },
+    {
+      "name": "IG: ready?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 3,
+        "output": "={{ $json.route }}"
+      },
+      "id": "mimiPublisher001-25",
+      "position": [
+        4120,
+        0
+      ]
+    },
+    {
+      "name": "IG: publish",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load config').first().json.endpoints.graph }}/{{ $('Load config').first().json.meta.igUserId }}/media_publish",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ creation_id: $json.id }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "mimiMetaPage0001",
+          "name": "Meta Page Token"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiPublisher001-26",
+      "position": [
+        4360,
+        0
+      ]
+    },
+    {
+      "name": "IG: success",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const job = $('Split jobs').item.json;\nreturn { json: { postId: job.postId, platform: 'instagram', ok: true, remoteId: String($json.id) } };"
+      },
+      "id": "mimiPublisher001-27",
+      "position": [
+        4600,
+        0
+      ]
+    },
+    {
+      "name": "FB: request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const j = $json;\nconst cfg = $('Load config').first().json;\nconst base = cfg.endpoints.graph + '/' + cfg.meta.pageId;\nif (j.kind === 'video') return { json: { url: base + '/videos', body: { file_url: j.url, description: j.message } } };\nif (j.kind === 'photo') return { json: { url: base + '/photos', body: { url: j.url, message: j.message } } };\nconst body = { message: j.message };\nif (j.link) body.link = j.link;\nreturn { json: { url: base + '/feed', body } };"
+      },
+      "id": "mimiPublisher001-28",
+      "position": [
+        1960,
+        520
+      ]
+    },
+    {
+      "name": "FB: publish",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "mimiMetaPage0001",
+          "name": "Meta Page Token"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiPublisher001-29",
+      "position": [
+        2200,
+        520
+      ]
+    },
+    {
+      "name": "FB: success",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const job = $('Split jobs').item.json;\nreturn { json: { postId: job.postId, platform: 'facebook', ok: true, remoteId: String($json.post_id ?? $json.id) } };"
+      },
+      "id": "mimiPublisher001-30",
+      "position": [
+        2440,
+        520
+      ]
+    },
+    {
+      "name": "Threads: container query",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const j = $json;\nconst q = { media_type: j.mediaType };\nif (j.text) q.text = j.text;\nif (j.mediaType === 'IMAGE') q.image_url = j.url;\nif (j.mediaType === 'VIDEO') q.video_url = j.url;\nreturn { json: { q } };"
+      },
+      "id": "mimiPublisher001-31",
+      "position": [
+        1960,
+        820
+      ]
+    },
+    {
+      "name": "Threads: create container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load config').first().json.endpoints.threads }}/{{ $('Load config').first().json.threads.userId }}/threads",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "specifyQuery": "json",
+        "jsonQuery": "={{ JSON.stringify($json.q) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "mimiThreads00001",
+          "name": "Threads Token"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiPublisher001-32",
+      "position": [
+        2200,
+        820
+      ]
+    },
+    {
+      "name": "Threads: wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ $('Split jobs').item.json.mediaType === 'VIDEO' ? 60 : 30 }}",
+        "unit": "seconds"
+      },
+      "webhookId": "threads-wait-wait",
+      "id": "mimiPublisher001-33",
+      "position": [
+        2440,
+        820
+      ]
+    },
+    {
+      "name": "Threads: publish",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load config').first().json.endpoints.threads }}/{{ $('Load config').first().json.threads.userId }}/threads_publish",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "specifyQuery": "json",
+        "jsonQuery": "={{ JSON.stringify({ creation_id: $json.id }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "mimiThreads00001",
+          "name": "Threads Token"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiPublisher001-34",
+      "position": [
+        2680,
+        820
+      ]
+    },
+    {
+      "name": "Threads: success",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const job = $('Split jobs').item.json;\nreturn { json: { postId: job.postId, platform: 'threads', ok: true, remoteId: String($json.id) } };"
+      },
+      "id": "mimiPublisher001-35",
+      "position": [
+        2920,
+        820
+      ]
+    },
+    {
+      "name": "LI: has image?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.kind === 'image' ? 1 : 0 }}"
+      },
+      "id": "mimiPublisher001-36",
+      "position": [
+        1960,
+        1120
+      ]
+    },
+    {
+      "name": "LI: start image upload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load config').first().json.endpoints.linkedin }}/rest/images?action=initializeUpload",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "linkedInOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "LinkedIn-Version",
+              "value": "={{ $('Load config').first().json.linkedin.version }}"
+            },
+            {
+              "name": "X-Restli-Protocol-Version",
+              "value": "2.0.0"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ initializeUploadRequest: { owner: $('Load config').first().json.linkedin.authorUrn } }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "linkedInOAuth2Api": {
+          "id": "mimiLinkedIn0001",
+          "name": "LinkedIn account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiPublisher001-37",
+      "position": [
+        2200,
+        1260
+      ]
+    },
+    {
+      "name": "LI: read image file",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Split jobs').item.json.fileUrl }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiPublisher001-38",
+      "position": [
+        2440,
+        1260
+      ]
+    },
+    {
+      "name": "LI: upload image bytes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('LI: start image upload').item.json.value.uploadUrl }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "linkedInOAuth2Api",
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "linkedInOAuth2Api": {
+          "id": "mimiLinkedIn0001",
+          "name": "LinkedIn account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiPublisher001-39",
+      "position": [
+        2680,
+        1260
+      ]
+    },
+    {
+      "name": "LI: post body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const job = $('Split jobs').item.json;\nconst cfg = $('Load config').first().json;\nconst body = {\n  author: cfg.linkedin.authorUrn,\n  commentary: job.commentary,\n  visibility: 'PUBLIC',\n  distribution: { feedDistribution: 'MAIN_FEED', targetEntities: [], thirdPartyDistributionChannels: [] },\n  lifecycleState: 'PUBLISHED',\n  isReshareDisabledByAuthor: false\n};\nif (job.kind === 'image') body.content = { media: { id: $('LI: start image upload').item.json.value.image, title: job.title } };\nreturn { json: { body } };"
+      },
+      "id": "mimiPublisher001-40",
+      "position": [
+        2920,
+        1120
+      ]
+    },
+    {
+      "name": "LI: create post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load config').first().json.endpoints.linkedin }}/rest/posts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "linkedInOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "LinkedIn-Version",
+              "value": "={{ $('Load config').first().json.linkedin.version }}"
+            },
+            {
+              "name": "X-Restli-Protocol-Version",
+              "value": "2.0.0"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "linkedInOAuth2Api": {
+          "id": "mimiLinkedIn0001",
+          "name": "LinkedIn account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiPublisher001-41",
+      "position": [
+        3160,
+        1120
+      ]
+    },
+    {
+      "name": "LI: success",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const job = $('Split jobs').item.json;\nreturn { json: { postId: job.postId, platform: 'linkedin', ok: true, remoteId: String($json.headers['x-restli-id'] ?? $json.headers['x-linkedin-id'] ?? 'created') } };"
+      },
+      "id": "mimiPublisher001-42",
+      "position": [
+        3400,
+        1120
+      ]
+    },
+    {
+      "name": "YT: start upload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load config').first().json.endpoints.youtubeUpload }}/videos?uploadType=resumable&part=snippet,status",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Upload-Content-Type",
+              "value": "={{ $json.mime }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ snippet: { title: $json.title, description: $json.description, tags: $json.tags, categoryId: $json.categoryId }, status: { privacyStatus: $json.privacyStatus, selfDeclaredMadeForKids: false } }) }}",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "mimiYouTube00001",
+          "name": "YouTube account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiPublisher001-43",
+      "position": [
+        1960,
+        1520
+      ]
+    },
+    {
+      "name": "YT: read video file",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Split jobs').item.json.fileUrl }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 600000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiPublisher001-44",
+      "position": [
+        2200,
+        1520
+      ]
+    },
+    {
+      "name": "YT: upload video bytes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('YT: start upload').item.json.headers.location }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 1800000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "mimiYouTube00001",
+          "name": "YouTube account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiPublisher001-45",
+      "position": [
+        2440,
+        1520
+      ]
+    },
+    {
+      "name": "YT: success",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const job = $('Split jobs').item.json;\nreturn { json: { postId: job.postId, platform: 'youtube', ok: true, remoteId: String($json.id) } };"
+      },
+      "id": "mimiPublisher001-46",
+      "position": [
+        2680,
+        1520
+      ]
+    },
+    {
+      "name": "X: post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load config').first().json.endpoints.x }}/2/tweets",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "twitterOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.text }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "twitterOAuth2Api": {
+          "id": "mimiXAccount0001",
+          "name": "X account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiPublisher001-47",
+      "position": [
+        1960,
+        1820
+      ]
+    },
+    {
+      "name": "X: success",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const job = $('Split jobs').item.json;\nreturn { json: { postId: job.postId, platform: 'x', ok: true, remoteId: String($json.data.id) } };"
+      },
+      "id": "mimiPublisher001-48",
+      "position": [
+        2200,
+        1820
+      ]
+    }
+  ],
+  "connections": {
+    "Every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Load config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load config": {
+      "main": [
+        [
+          {
+            "node": "List approved posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List approved posts": {
+      "main": [
+        [
+          {
+            "node": "One item per post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per post": {
+      "main": [
+        [
+          {
+            "node": "Claim post for publishing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now (manual)": {
+      "main": [
+        [
+          {
+            "node": "Load config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim post for publishing": {
+      "main": [
+        [
+          {
+            "node": "Get publish jobs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Already being published",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get publish jobs": {
+      "main": [
+        [
+          {
+            "node": "Split jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split jobs": {
+      "main": [
+        [
+          {
+            "node": "Route by platform",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format failure": {
+      "main": [
+        [
+          {
+            "node": "Report result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by platform": {
+      "main": [
+        [
+          {
+            "node": "IG: carousel?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "FB: request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Threads: container query",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "LI: has image?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "YT: start upload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "X: post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG: create container": {
+      "main": [
+        [
+          {
+            "node": "IG: wait for processing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG: create child": {
+      "main": [
+        [
+          {
+            "node": "IG: let children process",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG: create carousel": {
+      "main": [
+        [
+          {
+            "node": "IG: wait for processing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG: check status": {
+      "main": [
+        [
+          {
+            "node": "IG: decide",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG: publish": {
+      "main": [
+        [
+          {
+            "node": "IG: success",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG: success": {
+      "main": [
+        [
+          {
+            "node": "Report result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG: carousel?": {
+      "main": [
+        [
+          {
+            "node": "IG: container body",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "IG: carousel children",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG: container body": {
+      "main": [
+        [
+          {
+            "node": "IG: create container",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG: carousel children": {
+      "main": [
+        [
+          {
+            "node": "IG: create child",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG: let children process": {
+      "main": [
+        [
+          {
+            "node": "IG: carousel body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG: carousel body": {
+      "main": [
+        [
+          {
+            "node": "IG: create carousel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG: wait for processing": {
+      "main": [
+        [
+          {
+            "node": "IG: check status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG: decide": {
+      "main": [
+        [
+          {
+            "node": "IG: ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG: ready?": {
+      "main": [
+        [
+          {
+            "node": "IG: publish",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "IG: wait for processing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FB: publish": {
+      "main": [
+        [
+          {
+            "node": "FB: success",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FB: success": {
+      "main": [
+        [
+          {
+            "node": "Report result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FB: request": {
+      "main": [
+        [
+          {
+            "node": "FB: publish",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Threads: create container": {
+      "main": [
+        [
+          {
+            "node": "Threads: wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Threads: publish": {
+      "main": [
+        [
+          {
+            "node": "Threads: success",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Threads: success": {
+      "main": [
+        [
+          {
+            "node": "Report result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Threads: container query": {
+      "main": [
+        [
+          {
+            "node": "Threads: create container",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Threads: wait": {
+      "main": [
+        [
+          {
+            "node": "Threads: publish",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: start image upload": {
+      "main": [
+        [
+          {
+            "node": "LI: read image file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: read image file": {
+      "main": [
+        [
+          {
+            "node": "LI: upload image bytes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: upload image bytes": {
+      "main": [
+        [
+          {
+            "node": "LI: post body",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: create post": {
+      "main": [
+        [
+          {
+            "node": "LI: success",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: success": {
+      "main": [
+        [
+          {
+            "node": "Report result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: has image?": {
+      "main": [
+        [
+          {
+            "node": "LI: post body",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "LI: start image upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: post body": {
+      "main": [
+        [
+          {
+            "node": "LI: create post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YT: start upload": {
+      "main": [
+        [
+          {
+            "node": "YT: read video file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YT: read video file": {
+      "main": [
+        [
+          {
+            "node": "YT: upload video bytes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YT: upload video bytes": {
+      "main": [
+        [
+          {
+            "node": "YT: success",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YT: success": {
+      "main": [
+        [
+          {
+            "node": "Report result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "X: post": {
+      "main": [
+        [
+          {
+            "node": "X: success",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "X: success": {
+      "main": [
+        [
+          {
+            "node": "Report result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

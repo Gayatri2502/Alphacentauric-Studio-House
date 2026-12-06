@@ -1,0 +1,9 @@
+.env
+config/mimi.config.json
+credentials/credentials.json
+media/inbox/*
+!media/inbox/_example-post/
+media/.mimi/
+**/.mimi/
+n8n-data/
+node_modules/

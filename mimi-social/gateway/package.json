@@ -1,0 +1,13 @@
+{
+  "name": "mimi-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Media inbox, review UI and Meta webhook gateway for Mimi, Alphacentauric's AI CMO",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  }
+}

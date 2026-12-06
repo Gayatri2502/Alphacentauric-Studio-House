@@ -17,3 +17,7 @@ The existing create, edit and delete operations update one Firestore workspace d
 ## Lead workflow
 
 Leads & workflow records enquiries, a follow-up date, the current stage, and an activity history. It links to the relevant studio PDFs and requires a recorded approval before advancing a stage. This is a manual tracker only: it does not send email, attach completed documents, schedule meetings, verify payments, or run timers. Gmail/Calendar authorization, server-side scheduling, secure token storage, payment reconciliation, delivery status, and retry/idempotency are still needed. The current Firestore workspace is one revision-checked document; a conflict requires exporting unsaved local changes before reloading.
+
+## Mimi · Social Media Automation
+
+The [`mimi-social/`](mimi-social/) folder holds Alphacentauric's social media department, run by **Mimi** (AI CMO): a local n8n + Docker project that turns a folder of photos, videos and notes into platform-specific posts for Instagram, Facebook, Threads, LinkedIn, YouTube/Shorts and X, with a review page and Instagram/Facebook DM auto-replies. Start with [`mimi-social/README.md`](mimi-social/README.md).

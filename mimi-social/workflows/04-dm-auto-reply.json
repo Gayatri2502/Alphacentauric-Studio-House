@@ -1,0 +1,415 @@
+{
+  "name": "Mimi · 4 DM Auto-Reply",
+  "id": "mimiDmAutoReply1",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Note -40--460",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Mimi · DM Auto-Reply (Instagram + Facebook)\nMeta → your tunnel → Mimi Gateway (checks Meta's signature) → this webhook.\n\nRules built in:\n- Replies only inside Meta's 24-hour window (people who messaged you first).\n- Says it is an AI assistant on first contact (Meta policy + honesty).\n- Invites people to follow **once** per 30 days, never repeatedly.\n- Max 5 auto replies per person per day.\n- Pricing, quotes, complaints or anything unsure → hands off to a human and stops replying to that person until you click Resume on the review page.\n\n**LinkedIn DMs are not possible**: LinkedIn's messaging API is for approved partners only.",
+        "width": 560,
+        "height": 400
+      },
+      "id": "mimiDmAutoReply1-1",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Meta DM webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mimi-dm",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiDmWebhook001",
+          "name": "Mimi DM Webhook Secret"
+        }
+      },
+      "webhookId": "mimi-dm-webhook",
+      "id": "mimiDmAutoReply1-2",
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "name": "Load config",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "=http://gateway:8080/api/config",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "id": "mimiDmAutoReply1-3",
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "name": "Extract text messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('Load config').first().json;\nconst body = $('Meta DM webhook').first().json.body ?? {};\nconst own = new Set([String(cfg.meta?.pageId ?? ''), String(cfg.meta?.igUserId ?? '')]);\nconst out = [];\nfor (const entry of body.entry ?? []) {\n  for (const m of entry.messaging ?? []) {\n    const msg = m.message;\n    if (!msg || msg.is_echo || msg.is_deleted || !msg.text) continue;   // ignore our own replies, reactions, media-only\n    if (own.has(String(m.sender?.id))) continue;\n    out.push({ json: {\n      platform: body.object === 'instagram' ? 'instagram' : 'facebook',\n      userId: String(m.sender.id),\n      text: String(msg.text).slice(0, 2000),\n      mid: msg.mid\n    }});\n  }\n}\nreturn out;"
+      },
+      "id": "mimiDmAutoReply1-4",
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "name": "May Mimi reply?",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "=http://gateway:8080/api/dm/check",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ platform: $json.platform, userId: $json.userId }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "id": "mimiDmAutoReply1-5",
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "name": "Reply allowed?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.replyAllowed ? 0 : 1 }}"
+      },
+      "id": "mimiDmAutoReply1-6",
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "name": "Skip: limit reached or human handling",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {},
+      "id": "mimiDmAutoReply1-7",
+      "position": [
+        1200,
+        200
+      ]
+    },
+    {
+      "name": "Build reply prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const cfg = $('Load config').first().json;\nconst m = $('Extract text messages').item.json;\nconst rules = $json;\nconst brand = cfg.brand ?? {};\nconst dm = cfg.dm ?? {};\nconst system = [\n  'You are Mimi, the AI assistant of ' + (brand.name ?? 'Alphacentauric') + ', replying to a direct message on ' + m.platform + '.',\n  'About the company: ' + (brand.about ?? ''),\n  'FAQ and facts you may use (do not go beyond them):',\n  dm.knowledge ?? '',\n  '',\n  'Rules:',\n  '- Reply in the language the person wrote in. Warm, short (max 3 sentences, under 600 characters), no hashtags.',\n  rules.isFirstContact ? '- This is the first message: start by saying you are Mimi, ' + (brand.name ?? 'Alphacentauric') + \"'s AI assistant.\" : '- You have talked before; do not re-introduce yourself.',\n  rules.ctaAllowed ? '- If it fits naturally, invite them once to follow ' + (dm.followHandle ?? 'our page') + ' for regular updates. Never pressure. Set included_follow_invite accordingly.' : '- Do NOT ask them to follow; they were already invited.',\n  '- Never quote prices, timelines, discounts or make promises. For pricing, a project request, a complaint, a refund, anything personal or anything you are unsure about: say a human from the team will reply soon (' + (dm.handoffContact ?? '') + ') and set handoff=true.',\n  '- If the message is spam or abusive, reply politely in one sentence and set handoff=true.'\n].join('\\n');\nreturn { json: {\n  model: cfg.llm?.dmModel ?? cfg.llm?.model ?? 'claude-opus-5-5',\n  max_tokens: 2000,\n  output_config: { effort: cfg.llm?.dmEffort ?? 'low', format: { type: 'json_schema', schema: {\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"reply\",\"handoff\",\"included_follow_invite\",\"summary\"],\"properties\":{\"reply\":{\"type\":\"string\"},\"handoff\":{\"type\":\"boolean\",\"description\":\"true when a human must take over\"},\"included_follow_invite\":{\"type\":\"boolean\"},\"summary\":{\"type\":\"string\",\"description\":\"One line: what the person wants\"}}} } },\n  system,\n  messages: [{ role: 'user', content: m.text }]\n}};"
+      },
+      "id": "mimiDmAutoReply1-8",
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "name": "Claude: write reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load config').first().json.endpoints.anthropic }}/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiAnthropic001",
+          "name": "Anthropic API Key"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "id": "mimiDmAutoReply1-9",
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "name": "Parse reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function claudeText(resp) {\n  if (!resp || !Array.isArray(resp.content)) throw new Error('Unexpected Claude response: ' + JSON.stringify(resp).slice(0, 500));\n  if (resp.stop_reason === 'refusal') throw new Error('Claude declined this request');\n  return resp.content.filter(b => b.type === 'text').map(b => b.text).join('\\n').trim();\n}\nconst out = JSON.parse(claudeText($json));\nlet reply = out.reply.trim();\nwhile (Buffer.byteLength(reply, 'utf8') > 950) reply = reply.slice(0, -10).trimEnd() + '…';   // Instagram limit is 1000 bytes\nconst m = $('Extract text messages').item.json;\nreturn { json: { ...m, reply, handoff: out.handoff, sentCta: out.included_follow_invite, summary: out.summary } };"
+      },
+      "id": "mimiDmAutoReply1-10",
+      "position": [
+        1920,
+        0
+      ]
+    },
+    {
+      "name": "Send reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load config').first().json.endpoints.graph }}/{{ $('Load config').first().json.meta.pageId }}/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ recipient: { id: $json.userId }, messaging_type: 'RESPONSE', message: { text: $json.reply } }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "mimiMetaPage0001",
+          "name": "Meta Page Token"
+        }
+      },
+      "id": "mimiDmAutoReply1-11",
+      "position": [
+        2160,
+        0
+      ]
+    },
+    {
+      "name": "Log conversation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "=http://gateway:8080/api/dm/log",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ platform: $('Parse reply').item.json.platform, userId: $('Parse reply').item.json.userId, sentCta: $('Parse reply').item.json.sentCta, handoff: $('Parse reply').item.json.handoff, summary: $('Parse reply').item.json.summary }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mimiGatewayKey01",
+          "name": "Mimi Gateway Key"
+        }
+      },
+      "id": "mimiDmAutoReply1-12",
+      "position": [
+        2400,
+        0
+      ]
+    },
+    {
+      "name": "Claude failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "throw new Error('DM reply failed: ' + JSON.stringify($json.error ?? $json).slice(0, 800));"
+      },
+      "id": "mimiDmAutoReply1-13",
+      "position": [
+        1680,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Meta DM webhook": {
+      "main": [
+        [
+          {
+            "node": "Load config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load config": {
+      "main": [
+        [
+          {
+            "node": "Extract text messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract text messages": {
+      "main": [
+        [
+          {
+            "node": "May Mimi reply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "May Mimi reply?": {
+      "main": [
+        [
+          {
+            "node": "Reply allowed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply allowed?": {
+      "main": [
+        [
+          {
+            "node": "Build reply prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip: limit reached or human handling",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build reply prompt": {
+      "main": [
+        [
+          {
+            "node": "Claude: write reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude: write reply": {
+      "main": [
+        [
+          {
+            "node": "Parse reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Claude failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse reply": {
+      "main": [
+        [
+          {
+            "node": "Send reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send reply": {
+      "main": [
+        [
+          {
+            "node": "Log conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

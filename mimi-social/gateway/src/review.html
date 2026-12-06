@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mimi · Content Review</title>
+<style>
+  :root { --bg:#0f1117; --card:#181b24; --line:#2a2f3d; --text:#e8eaf0; --muted:#9aa1b2; --accent:#8b7cff; --ok:#3fb68b; --warn:#e0a03a; --bad:#e05a5a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:12px; padding:16px 24px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:18px; margin:0; }
+  header .sub { color:var(--muted); }
+  main { max-width:1100px; margin:0 auto; padding:24px; }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+  .tabs button { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:999px; padding:6px 14px; cursor:pointer; }
+  .tabs button.on { border-color:var(--accent); color:var(--accent); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:16px; }
+  .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .pill { font-size:12px; padding:2px 10px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  .pill.drafted { color:var(--warn); border-color:var(--warn); }
+  .pill.approved, .pill.published { color:var(--ok); border-color:var(--ok); }
+  .pill.failed, .pill.rejected { color:var(--bad); border-color:var(--bad); }
+  .media { display:flex; gap:8px; margin:12px 0; flex-wrap:wrap; }
+  .media img, .media video { height:120px; border-radius:8px; border:1px solid var(--line); }
+  .ctx { color:var(--muted); white-space:pre-wrap; margin:8px 0 12px; }
+  details { margin-top:10px; }
+  summary { cursor:pointer; font-weight:600; }
+  label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+  textarea, input { width:100%; background:#11131a; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit; }
+  textarea { min-height:80px; resize:vertical; }
+  .actions { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
+  .btn { border:0; border-radius:8px; padding:8px 14px; cursor:pointer; font-weight:600; }
+  .btn.primary { background:var(--accent); color:#fff; }
+  .btn.ok { background:var(--ok); color:#fff; }
+  .btn.ghost { background:transparent; border:1px solid var(--line); color:var(--text); }
+  .btn.bad { background:transparent; border:1px solid var(--bad); color:var(--bad); }
+  .warn { color:var(--warn); font-size:13px; }
+  .err { color:var(--bad); font-size:13px; }
+  .muted { color:var(--muted); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td, th { border-bottom:1px solid var(--line); padding:6px 4px; text-align:left; vertical-align:top; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Mimi · Content Review</h1>
+  <span class="sub">Alphacentauric social media desk</span>
+  <span style="flex:1"></span>
+  <button class="btn ghost" id="refresh">Refresh</button>
+  <button class="btn ghost" id="logout">Change key</button>
+</header>
+<main>
+  <div class="tabs" id="tabs"></div>
+  <div id="list"></div>
+</main>
+<script>
+const TABS = ['drafted','approved','new','published','partial','failed','rejected','handoffs'];
+let current = 'drafted';
+let key = localStorage.getItem('mimiKey') || '';
+
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+async function api(path, opts = {}) {
+  if (!key) { key = prompt('Enter MIMI_GATEWAY_KEY from your .env file') || ''; localStorage.setItem('mimiKey', key); }
+  const r = await fetch(path, { ...opts, headers: { 'x-mimi-key': key, 'content-type': 'application/json', ...(opts.headers||{}) } });
+  if (r.status === 401) { localStorage.removeItem('mimiKey'); key=''; throw new Error('Wrong key. Click Refresh and enter it again.'); }
+  const ct = r.headers.get('content-type') || '';
+  const data = ct.includes('json') ? await r.json() : await r.blob();
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+function renderTabs() {
+  document.getElementById('tabs').innerHTML = TABS.map(t => `<button class="${t===current?'on':''}" data-tab="${t}">${t === 'handoffs' ? 'DMs needing you' : t}</button>`).join('');
+}
+
+async function load() {
+  renderTabs();
+  const list = document.getElementById('list');
+  list.innerHTML = '<p class="muted">Loading…</p>';
+  try {
+    if (current === 'handoffs') return renderHandoffs(list);
+    const { posts } = await api('/api/posts?status=' + current);
+    if (!posts.length) { list.innerHTML = `<p class="muted">No posts with status "${current}".</p>`; return; }
+    list.innerHTML = posts.map(cardHtml).join('');
+    posts.forEach(loadMedia);
+  } catch (e) { list.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+
+function cardHtml(p) {
+  const drafts = p.drafts || {};
+  const platforms = p.plan.ok;
+  const editable = ['drafted','approved'].includes(p.status);
+  const fields = platforms.map(pl => {
+    const d = drafts[pl] || {};
+    const inputs = Object.entries(d).map(([k,v]) => Array.isArray(v)
+      ? `<label>${esc(k)} (comma separated)</label><input data-pl="${pl}" data-k="${esc(k)}" data-arr="1" value="${esc(v.join(', '))}" ${editable?'':'disabled'}>`
+      : `<label>${esc(k)}</label><textarea data-pl="${pl}" data-k="${esc(k)}" ${editable?'':'disabled'}>${esc(v)}</textarea>`).join('');
+    const res = p.results && p.results[pl];
+    const resHtml = res ? `<p class="${res.ok?'':'err'}">${res.ok ? 'Published' : 'Failed'} ${res.remoteId?esc(res.remoteId):''} ${res.error?esc(res.error):''}</p>` : '';
+    return `<details ${p.status==='drafted'?'open':''}><summary>${esc(pl)}</summary>${inputs || '<p class="muted">No draft yet.</p>'}${resHtml}</details>`;
+  }).join('');
+  const skipped = p.plan.skipped.map(s => `<div class="warn">Skipping ${esc(s.platform)}: ${esc(s.reason)}</div>`).join('');
+  const warns = p.brief.warnings.map(w => `<div class="warn">${esc(w)}</div>`).join('');
+  const strategy = drafts.strategy_note ? `<p class="muted"><b>Mimi's strategy:</b> ${esc(drafts.strategy_note)}</p>` : '';
+  const actions = [
+    p.status === 'drafted' ? `<button class="btn ok" data-act="approve" data-id="${esc(p.id)}">Approve & publish</button>` : '',
+    editable ? `<button class="btn primary" data-act="save" data-id="${esc(p.id)}">Save edits</button>` : '',
+    ['drafted','approved','failed','partial','rejected'].includes(p.status) ? `<button class="btn ghost" data-act="regenerate" data-id="${esc(p.id)}">Regenerate drafts</button>` : '',
+    ['new','drafted','approved'].includes(p.status) ? `<button class="btn bad" data-act="reject" data-id="${esc(p.id)}">Reject</button>` : '',
+  ].join('');
+  return `<div class="card" id="card-${esc(p.id)}">
+    <div class="row"><b>${esc(p.id)}</b><span class="pill ${esc(p.status)}">${esc(p.status)}</span>
+      <span class="muted">IG: ${esc(p.brief.instagramFormat)} · YT: ${esc(p.brief.youtubeFormat)} · publish: ${esc(p.brief.publish)}</span></div>
+    <div class="ctx">${esc(p.brief.context)}</div>${warns}${skipped}
+    <div class="media" id="media-${esc(p.id)}"></div>
+    ${strategy}${fields}
+    <div class="actions">${actions}</div><div class="err" id="err-${esc(p.id)}"></div>
+  </div>`;
+}
+
+async function loadMedia(p) {
+  const box = document.getElementById('media-' + p.id);
+  for (const m of p.media.slice(0, 6)) {
+    try {
+      const blob = await api(`/api/posts/${encodeURIComponent(p.id)}/file/${encodeURIComponent(m.name)}`);
+      const url = URL.createObjectURL(blob);
+      box.insertAdjacentHTML('beforeend', m.kind === 'video' ? `<video src="${url}" controls muted></video>` : `<img src="${url}" alt="${esc(m.name)}">`);
+    } catch (e) { box.insertAdjacentHTML('beforeend', `<span class="err">${esc(m.name)}: ${esc(e.message)}</span>`); }
+  }
+}
+
+async function renderHandoffs(list) {
+  const { handoffs } = await api('/api/dm/handoffs');
+  if (!handoffs.length) { list.innerHTML = '<p class="muted">No conversations waiting for a human.</p>'; return; }
+  list.innerHTML = `<div class="card"><p class="muted">Mimi stopped auto-replying to these people and told them a human will answer. Reply in the Instagram / Facebook inbox, then click Resume.</p>
+    <table><tr><th>Conversation</th><th>Last auto reply</th><th>Notes</th><th></th></tr>
+    ${handoffs.map(h => `<tr><td>${esc(h.key)}</td><td>${esc(h.lastReply||'')}</td><td>${h.notes.map(n=>esc(n.summary)).join('<br>')}</td>
+      <td><button class="btn ghost" data-act="resume" data-id="${esc(h.key)}">Resume Mimi</button></td></tr>`).join('')}
+    </table></div>`;
+}
+
+function collectDrafts(id, existing) {
+  const card = document.getElementById('card-' + id);
+  const drafts = JSON.parse(JSON.stringify(existing || {}));
+  card.querySelectorAll('[data-pl]').forEach(el => {
+    const pl = el.dataset.pl, k = el.dataset.k;
+    drafts[pl] = drafts[pl] || {};
+    drafts[pl][k] = el.dataset.arr ? el.value.split(',').map(s => s.trim()).filter(Boolean) : el.value;
+  });
+  return drafts;
+}
+
+document.addEventListener('click', async (ev) => {
+  const t = ev.target;
+  if (t.dataset.tab) { current = t.dataset.tab; return load(); }
+  const act = t.dataset.act, id = t.dataset.id;
+  if (!act) return;
+  const errBox = document.getElementById('err-' + id);
+  t.disabled = true;
+  try {
+    if (act === 'resume') { await api(`/api/dm/handoffs/${encodeURIComponent(id)}/clear`, { method:'POST' }); return load(); }
+    const enc = encodeURIComponent(id);
+    if (act === 'save' || act === 'approve') {
+      const post = await api(`/api/posts/${enc}`);
+      await api(`/api/posts/${enc}/drafts`, { method:'PUT', body: JSON.stringify({ drafts: collectDrafts(id, post.drafts) }) });
+    }
+    if (act === 'approve') await api(`/api/posts/${enc}/approve`, { method:'POST' });
+    if (act === 'reject') { if (!confirm('Reject this post? Mimi will not publish it.')) return; await api(`/api/posts/${enc}/reject`, { method:'POST' }); }
+    if (act === 'regenerate') await api(`/api/posts/${enc}/regenerate`, { method:'POST' });
+    load();
+  } catch (e) { if (errBox) errBox.textContent = e.message; else alert(e.message); }
+  finally { t.disabled = false; }
+});
+document.getElementById('refresh').onclick = load;
+document.getElementById('logout').onclick = () => { localStorage.removeItem('mimiKey'); key=''; load(); };
+load();
+</script>
+</body>
+</html>
