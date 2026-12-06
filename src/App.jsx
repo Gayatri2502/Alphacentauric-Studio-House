@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import Auth from "./components/Auth.jsx";
 import Documents from "./components/Documents.jsx";
 import Leads from "./components/Leads.jsx";
+import Journey from "./components/Journey.jsx";
+import { watchSentLog, watchInbox, deriveStage, legacyStage, conversionAt } from "./lib/journey.js";
 import LinkedAccounts from "./components/LinkedAccounts.jsx";
 import GoogleConnection from "./components/GoogleConnection.jsx";
 import { auth, db } from "./lib/cloud.js";
@@ -33,6 +35,9 @@ export default function App() {
   const saveQueue = useRef(Promise.resolve());
   const [tab, setTab] = useState("dashboard");
   const [search, setSearch] = useState("");
+  const [sentLog, setSentLog] = useState({});
+  const [sentError, setSentError] = useState("");
+  const pendingInbox = useRef({});
 
   useEffect(() => onAuthStateChanged(auth, async (user) => {
     if (user && user.uid !== import.meta.env.VITE_ALPHA_UID) {
@@ -57,6 +62,16 @@ export default function App() {
     }).catch(() => { if (!cancelled) setCloudError('Could not load your workspace. Check Firebase setup and your connection.'); });
     return () => { cancelled = true; };
   }, [session?.uid]);
+  // Client journey: emails the server has sent, and website enquiries waiting to become leads.
+  useEffect(() => {
+    if (!ready || !session) return;
+    const stopSent = watchSentLog(session.uid, (log) => { setSentLog(log); setSentError(""); }, () => setSentError("Email history could not be loaded. The updated Firestore rules may not be deployed yet."));
+    const stopInbox = watchInbox(session.uid, (lead, done) => {
+      pendingInbox.current[lead.id] = done;
+      setData((d) => ((d.leads || []).some((l) => l.id === lead.id) ? d : { ...d, leads: [...(d.leads || []), lead] }));
+    }, () => {});
+    return () => { stopSent(); stopInbox(); };
+  }, [ready, session?.uid]);
   useEffect(() => {
     if (!ready || !session) return;
     const serialized = JSON.stringify(data);
@@ -72,6 +87,10 @@ export default function App() {
         });
         revision.current += 1;
         lastSaved.current = serialized;
+        // A website enquiry leaves the inbox only once it is safely saved as a lead.
+        for (const [id, done] of Object.entries(pendingInbox.current)) {
+          if (serialized.includes(`"id":"${id}"`)) { delete pendingInbox.current[id]; done().catch(() => {}); }
+        }
         setCloudError('');
       }).catch(error => {
         setCloudError(error.message === 'conflict' ? 'This workspace changed on another device. Export your data from Settings, then reload to prevent overwriting newer changes.' : 'Changes could not be saved. Check your connection and export a backup before leaving.');
@@ -140,6 +159,21 @@ export default function App() {
     setTab("invoices");
   };
 
+  // A lead becomes a client record when its project completes (Leads page) or when
+  // the deposit is paid (Client journey).
+  const saveLead = (lead) => update((d) => {
+    const leads = (d.leads || []).some((x) => x.id === lead.id) ? d.leads.map((x) => (x.id === lead.id ? lead : x)) : [...(d.leads || []), lead];
+    const existing = d.clients.find((c) => c.leadId === lead.id || (lead.email && c.email?.toLowerCase() === lead.email.toLowerCase()));
+    const converted = lead.stage === "completed" || !!conversionAt(lead);
+    const { journey, ...details } = lead;
+    const clients = !converted ? d.clients : existing ? d.clients.map((c) => (c.id === existing.id ? { ...c, leadId: lead.id, leadDetails: { ...details } } : c)) : [...d.clients, { ...details, id: uid(), leadId: lead.id, leadDetails: { ...details }, currency: d.business.defaultCurrency || "INR", rate: "", address: lead.address || "" }];
+    return { leads, clients };
+  });
+  const saveJourneyLead = (lead) => {
+    const legacy = legacyStage(deriveStage(lead, new Date().toISOString(), sentLog));
+    saveLead(legacy ? { ...lead, stage: legacy } : lead);
+  };
+  const updateJourney = (patch) => update((d) => ({ journey: { ...(d.journey || {}), ...patch } }));
   const updateBusiness = (patch) => update((d) => ({ business: { ...d.business, ...patch } }));
   const updateGoals = (patch) => update((d) => ({ goals: { ...d.goals, ...patch } }));
   const updateNotifPrefs = (patch) => update((d) => ({ notifPrefs: { ...d.notifPrefs, ...patch } }));
@@ -168,7 +202,8 @@ export default function App() {
         <div className="scrollbar" style={{ flex: 1, overflowY: "auto", padding: 24 }}>
           {cloudError && <div role="alert" className="cloud-error">{cloudError}</div>}
           {tab === "documents" && <Documents />}
-          {tab === "leads" && <Leads business={data.business} leads={data.leads || []} saveLead={(lead)=>update(d=>{const leads=(d.leads || []).some(x=>x.id===lead.id) ? d.leads.map(x=>x.id===lead.id?lead:x) : [...(d.leads || []),lead]; const existing=d.clients.find(c=>c.leadId===lead.id || (lead.email && c.email?.toLowerCase()===lead.email.toLowerCase())); const clients=lead.stage!=='completed' ? d.clients : existing ? d.clients.map(c=>c.id===existing.id ? {...c,leadId:lead.id,leadDetails:{...lead}} : c) : [...d.clients,{...lead,id:uid(),leadId:lead.id,leadDetails:{...lead},currency:d.business.defaultCurrency||'INR',rate:'',address:lead.address||''}]; return {leads,clients};})} deleteLead={(id)=>update(d=>({leads:(d.leads||[]).filter(x=>x.id!==id)}))} />}
+          {tab === "leads" && <Leads business={data.business} leads={data.leads || []} saveLead={saveLead} deleteLead={(id)=>update(d=>({leads:(d.leads||[]).filter(x=>x.id!==id)}))} />}
+          {tab === "journey" && <Journey leads={data.leads || []} settings={data.journey} sent={sentLog} sentError={sentError} saveLead={saveJourneyLead} updateSettings={updateJourney} />}
           {tab === "dashboard" && <Dashboard data={data} currency={currency} />}
           {tab === "invoices" && <Invoices data={data} currency={currency} saveInvoice={saveInvoice} deleteInvoice={deleteInvoice} search={search} />}
           {tab === "expenses" && <Expenses data={data} currency={currency} saveExpense={saveExpense} deleteExpense={deleteExpense} search={search} />}

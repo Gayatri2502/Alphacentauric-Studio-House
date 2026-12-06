@@ -1,11 +1,12 @@
 import React from "react";
 import {
   LayoutDashboard, FileText, Receipt, Users, FolderKanban, Clock, CreditCard,
-  BarChart3, Calendar, Settings, Files, UserRoundPlus
+  BarChart3, Calendar, Settings, Files, UserRoundPlus, Route
 } from "lucide-react";
 
 const NAV = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { id: "journey", label: "Client journey", icon: Route },
   { id: "leads", label: "Leads", icon: UserRoundPlus },
   { id: "invoices", label: "Invoices", icon: FileText },
   { id: "clients", label: "Clients", icon: Users },
