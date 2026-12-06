@@ -12,7 +12,8 @@ export const RECURRING_INTERVALS = ["none", "weekly", "monthly", "quarterly", "y
 export function fmtMoney(n, currency = "USD") {
   const v = Number(n) || 0;
   try {
-    return v.toLocaleString(undefined, { style: "currency", currency, maximumFractionDigits: 2 });
+    // narrowSymbol shows "$" rather than "US$" in locales such as en-IN.
+    return v.toLocaleString(currency === "USD" ? "en-US" : undefined, { style: "currency", currency, currencyDisplay: "narrowSymbol", maximumFractionDigits: 2 });
   } catch {
     return `${CURRENCY_SYMBOLS[currency] || "$"}${v.toFixed(2)}`;
   }

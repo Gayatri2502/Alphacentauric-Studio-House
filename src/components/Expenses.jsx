@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { toast } from "../lib/notify.js";
 import { Plus, Trash2, Pencil, Check, Paperclip, Tag } from "lucide-react";
 import { Card, Modal, ExportMenu, EmptyState } from "./ui.jsx";
 import { uid, todayStr, fmtMoney, fmtDate, CURRENCIES, EXPENSE_CATEGORIES, PAYMENT_METHODS, fileToBase64 } from "../lib/utils.js";
@@ -15,7 +16,7 @@ function ExpenseForm({ initial, clients, projects, onSave, onCancel, defaultCurr
   const onReceipt = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 300 * 1024) { alert("Please choose a receipt smaller than 300 KB. This workspace currently stores receipts in the database."); return; }
+    if (file.size > 300 * 1024) { toast("Choose a receipt smaller than 300 KB.", { tone: "error", title: "File too large" }); return; }
     const b64 = await fileToBase64(file);
     setForm({ ...form, receiptName: file.name, receiptData: b64 });
   };

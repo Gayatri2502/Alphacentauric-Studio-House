@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { toast } from "../lib/notify.js";
 import { Plus, Trash2, Pencil, Check, FolderKanban } from "lucide-react";
 import { Card, Modal, EmptyState, StatusPill } from "./ui.jsx";
 import { uid, fmtMoney, PROJECT_STATUSES, invoicePaid } from "../lib/utils.js";
@@ -62,7 +63,7 @@ export default function Projects({ data, currency, saveProject, deleteProject, s
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <h2 style={{ fontSize: 18, margin: 0, fontWeight: 700 }}>Projects</h2>
-        <button className="btn btn-primary" onClick={() => clients.length ? setModal({ data: null }) : alert("Add a client first.")}><Plus size={14} /> New project</button>
+        <button className="btn btn-primary" onClick={() => clients.length ? setModal({ data: null }) : toast("Add a client first, then create the project.", { tone: "info" })}><Plus size={14} /> New project</button>
       </div>
       {filtered.length === 0 ? <EmptyState text="No projects yet." /> : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 12 }}>

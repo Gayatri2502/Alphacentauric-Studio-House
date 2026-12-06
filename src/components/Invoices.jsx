@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef } from "react";
+import { toast } from "../lib/notify.js";
 import { Plus, Trash2, Pencil, Check, Search, FileDown, Repeat, Printer } from "lucide-react";
 import { Card, Modal, StatusPill, ExportMenu, EmptyState } from "./ui.jsx";
 import {
@@ -237,7 +238,7 @@ export default function Invoices({ data, currency, saveInvoice, deleteInvoice, s
         <h2 style={{ fontSize: 18, margin: 0, fontWeight: 700 }}>Invoices</h2>
         <div style={{ display: "flex", gap: 8 }}>
           <ExportMenu onExport={exportInvoices} />
-          <button className="btn btn-primary" onClick={() => clients.length ? setModal({ data: null }) : alert("Add a client first from the Clients tab.")}>
+          <button className="btn btn-primary" onClick={() => clients.length ? setModal({ data: null }) : toast("Add a client first from the Clients tab.", { tone: "info" })}>
             <Plus size={14} /> New invoice
           </button>
         </div>

@@ -1,4 +1,5 @@
 import Papa from "papaparse";
+import { toast } from "./notify.js";
 import writeExcelFile from "write-excel-file/universal-single-thread";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
@@ -24,7 +25,7 @@ export function exportRows(rows, filename, format) {
       .then((blob) => downloadBlob(blob, `${filename}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
       .catch((err) => {
         console.error("Excel export failed", err);
-        alert("Excel export failed. Please try CSV instead.");
+        toast("Excel export failed. Please try CSV instead.", { tone: "error" });
       });
   } else if (format === "json") {
     downloadBlob(JSON.stringify(rows, null, 2), `${filename}.json`, "application/json");
