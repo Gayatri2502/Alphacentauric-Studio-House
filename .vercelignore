@@ -1,3 +1,6 @@
 # mimi-social is a Docker + n8n system that runs on the Mac, not on Vercel.
 # Keeping it out of the upload stops Vercel from treating its gateway as a serverless function.
 mimi-social/
+
+# agents/ (Growth + Operations) also runs on the Mac, not on Vercel.
+agents/
