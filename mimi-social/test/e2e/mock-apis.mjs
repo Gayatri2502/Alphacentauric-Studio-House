@@ -5,6 +5,49 @@
 import http from 'node:http';
 
 const calls = [];
+
+// Canned, realistic copy for the visual demo. Real runs get this text from Claude.
+const DEMO_COPY = [
+  {
+    key: 'Freelance. tracker',
+    drafts: {
+      strategy_note: 'Trend brief shows freelancers searching for simple invoice + time tracking without subscriptions, so the hook leads with "no monthly fee" and the carousel walks through the dashboard.',
+      keywords: ['freelance invoice tracker', 'time tracking template', 'expense tracker for freelancers'],
+      instagram: { caption: 'Stop paying monthly for a spreadsheet with a logo.\n\nFreelance. tracks invoices, expenses and hours in one dashboard, runs in your browser and keeps data on your device.\n\nSwipe to see the dashboard, then tap the link in bio to get the template.', hashtags: ['freelancetools', 'invoicetracker', 'smallbusinesstools', 'reacttemplate', 'alphacentauric'], alt_text: 'Dark dashboard showing monthly income, unpaid invoices and an expense chart' },
+      facebook: { message: 'New from Alphacentauric: Freelance., a ready-to-use tracker for invoices, expenses and hours.\n\nNo subscription, no sign-up, your data stays in your browser. Built with React so developers can customise it.' },
+      threads: { text: 'Freelancers: what do you still track in a spreadsheet that you wish just worked? We built Freelance. for invoices, expenses and hours in one place. Curious what we missed.' },
+      linkedin: { commentary: 'Most freelancers we talk to juggle three tools for invoices, expenses and time.\n\nWe packaged our internal tracker as a template: Freelance.\n\n- One dashboard for income, unpaid invoices and expenses\n- Exports to CSV, Excel and PDF\n- Runs locally, no account needed\n\nIf you build tools for clients, it is also a clean React starting point.\n\n#freelancing #productivity #react' },
+      youtube: { title: 'Freelance invoice + expense tracker template (React) in 45 seconds', description: 'A quick tour of Freelance., a ready-to-use tracker for invoices, expenses and hours.', tags: ['freelance tracker', 'invoice template', 'react dashboard'] },
+      x: { text: 'Freelancers: one dashboard for invoices, expenses and hours. No subscription, data stays in your browser. Freelance. by Alphacentauric is live. #freelance' },
+    },
+  },
+  {
+    key: 'vertical walkthrough',
+    drafts: {
+      strategy_note: 'Short vertical walkthroughs are the format the trend brief flagged for tool demos, so the reel and the Short share one hook in the first 2 seconds.',
+      keywords: ['dashboard walkthrough', 'freelance tools 2026'],
+      instagram: { caption: 'Your whole freelance month in 6 seconds.\n\nInvoices, expenses and hours in one view. Save this for your next client month-end.', hashtags: ['freelancelife', 'dashboarddesign', 'productivitytools', 'smallbusiness', 'alphacentauric'], alt_text: 'Scrolling view of the Freelance. dashboard' },
+      facebook: { message: 'A 6-second tour of the Freelance. dashboard: income, unpaid invoices and expenses in one view.' },
+      threads: { text: 'Six seconds, one dashboard, every invoice. Would you use this or stick with spreadsheets?' },
+      linkedin: { commentary: 'Six-second tour of our freelance dashboard template.\n\n#freelancing #productivity #saas' },
+      youtube: { title: 'Freelance dashboard tour in 6 seconds', description: 'Invoices, expenses and hours in one dashboard. Template by Alphacentauric.', tags: ['freelance dashboard', 'invoice tracker', 'react template'] },
+      x: { text: 'Six seconds. One dashboard. Every invoice, expense and hour. #buildinpublic' },
+    },
+  },
+  {
+    key: 'late invoices',
+    drafts: {
+      strategy_note: 'Practical tips perform well in the trend brief for small-business audiences; no product pitch, just one actionable habit.',
+      keywords: ['late invoices', 'get paid faster'],
+      instagram: { caption: '', hashtags: [], alt_text: '' },
+      facebook: { message: 'Freelancer tip: send the invoice the same day you deliver, with the due date in the email subject. Clients pay what is easy to find.' },
+      threads: { text: 'Small habit, big cash-flow change: send the invoice the same day you deliver, and put the due date in the subject line. What is your trick for late payers?' },
+      linkedin: { commentary: 'The simplest fix for late invoices we have seen:\n\nSend it the same day you deliver, and put the due date in the subject line.\n\nClients pay what is easy to find.\n\n#freelancing #cashflow #smallbusiness' },
+      youtube: { title: '', description: '', tags: [] },
+      x: { text: 'Late invoices? Send them the day you deliver and put the due date in the subject line. Clients pay what is easy to find. #freelance' },
+    },
+  },
+];
 let seq = 1;
 const send = (res, status, body, headers = {}) => {
   res.writeHead(status, { 'content-type': 'application/json', ...headers });
@@ -33,6 +76,9 @@ function claude(body) {
   }
   if (schema?.properties?.strategy_note) {
     const hasImage = body.messages[0].content.some((b) => b.type === 'image');
+    const all = JSON.stringify(body.messages);
+    const demo = DEMO_COPY.find((d) => all.includes(d.key));
+    if (demo) return text({ ...demo.drafts, strategy_note: demo.drafts.strategy_note + (hasImage ? ' (Mimi received the photos.)' : '') });
     const forceError = JSON.stringify(body.messages).includes('FORCE_FB_ERROR');
     return text({
       strategy_note: `Used the AI agents trend. image_seen=${hasImage}`,
