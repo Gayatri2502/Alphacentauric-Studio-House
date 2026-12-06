@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "dist-template"
 
 EXCLUDE_PREFIXES = (
-    "mimi-social/", ".agents/", "paperwork-usd/", "scripts/package_template.py", "template-kit/",
+    "mimi-social/", "agents/", ".agents/", "paperwork-usd/", "scripts/package_template.py", "template-kit/",
     "skills-lock.json", ".firebaserc", "public/templates/Alphacentauric_Catalog",
 )
 

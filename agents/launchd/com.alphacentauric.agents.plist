@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Starts the Alphacentauric agents when you log in and restarts them if they stop.
+  1. Replace REPLACE_WITH_REPO_PATH (twice) with the full path of your Alphacentauric-Studio-House folder.
+  2. Replace REPLACE_WITH_NODE_PATH with the output of `which node` (Node 22 or newer).
+  3. cp agents/launchd/com.alphacentauric.agents.plist ~/Library/LaunchAgents/
+  4. launchctl load ~/Library/LaunchAgents/com.alphacentauric.agents.plist
+  Stop: launchctl unload ~/Library/LaunchAgents/com.alphacentauric.agents.plist
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.alphacentauric.agents</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>REPLACE_WITH_NODE_PATH</string>
+    <string>src/run.mjs</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>REPLACE_WITH_REPO_PATH/agents</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/tmp/alphacentauric-agents.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/alphacentauric-agents.log</string>
+</dict>
+</plist>

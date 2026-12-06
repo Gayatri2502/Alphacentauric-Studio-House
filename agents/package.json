@@ -1,0 +1,14 @@
+{
+  "name": "alphacentauric-agents",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Growth and Operations agents for Alphacentauric Studio, plus the bridge to Mimi (CMO). Zero dependencies, runs on Node 22+.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/run.mjs",
+    "once": "node src/run.mjs once",
+    "check": "node src/run.mjs check",
+    "test": "node --test test/*.test.mjs"
+  }
+}

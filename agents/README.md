@@ -1,0 +1,101 @@
+# Alphacentauric agent team (Growth + Operations, with Mimi as CMO)
+
+Three agents work as a small management team. **They never send an email to a client or
+post anything publicly.** Anything outward-facing becomes a draft in the `approvals` table,
+and you approve and send it yourself from **HQ** (`alphacentauric.com/hq`).
+
+| Agent | Where it runs | What it does | What it can't do |
+|---|---|---|---|
+| **Mimi** (CMO) | n8n in `mimi-social/` (unchanged) | Social posts, DM replies (as before) | Publish without your approval in her review page |
+| **Growth** | `agents/` on your Mac | Scores website enquiries, finds prospect companies with web search, drafts intro emails (max 5/day), suggests 1 post idea a week to Mimi | Send emails, use LinkedIn, collect personal addresses |
+| **Operations** | `agents/` on your Mac | Daily alerts (overdue invoices, stale drafts, unanswered hot leads), Monday report | Email clients (the tracker's client journey already does reminders) |
+
+They talk to each other through the `agent_tasks` table (a task queue), log what they do in
+`agent_events`, and keep notes in `agent_memory`. All tables are in the Supabase project
+`alphacentauric-leads`; the migration is in the Alphacentauric repo:
+`supabase/migrations/20261207090000_create_agent_team.sql`.
+
+## Schedule (your Mac's time zone, set `TZ` in `.env`)
+
+| When | Job |
+|---|---|
+| every 2 min | process tasks agents sent each other |
+| every 15 min | Growth scores new website enquiries |
+| every 30 min | read Mimi: posts waiting for review, failed posts, DMs that need you |
+| daily 09:00 | Operations daily check |
+| daily 10:30 | Growth prospect search (3 searches) |
+| daily 11:00 | Growth drafts intro emails (up to 5) |
+| Wednesday 10:00 | Growth suggests a post idea to Mimi |
+| Monday 08:30 | Operations weekly report (saved in HQ, optional email to you) |
+
+A Mac that was asleep at the time runs the job when it wakes, the same day.
+
+## The AI model (free)
+
+The agents use any **OpenAI-compatible chat API**. The default is **Ollama** running on your
+Mac, which is free and keeps lead and client data on your machine.
+
+1. Install Ollama from https://ollama.com/download and run `ollama pull llama3.1:8b`
+   (about 5 GB). `llama3.1:8b` is my starting suggestion, not a tested benchmark: on a
+   MacBook Air with 8 GB RAM it may be slow; try `llama3.2:3b` if so, or a bigger model
+   if you have 16 GB+. Change `LLM_MODEL` in `.env`.
+2. Lead search uses **Ollama's web search API**, which needs a free Ollama account and an API
+   key from https://ollama.com/settings/keys (`OLLAMA_API_KEY`). Ollama does not publish its
+   free-tier limits; the agent makes about 3 searches and up to ~50 page reads a day.
+
+To switch to a cloud provider later, change `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY`.
+Avoid free tiers that train on your data (Gemini's free tier does) for lead and client text.
+
+Honest limits of small local models: they are weaker than Claude/GPT at judgement and
+writing. Every reply is checked by code (JSON shape, score ranges, banned phrases, length),
+and you approve every email, so a bad draft costs you a click, not a client.
+
+## Set up (about 20 minutes)
+
+1. **Database**: apply the migration above in the Supabase SQL editor (or ask Claude to).
+2. `cd agents && cp .env.example .env`, then fill in:
+   - `SUPABASE_SECRET_KEY`: Supabase > Project Settings > API keys > secret key. Not the anon key.
+   - `OLLAMA_API_KEY`: for lead search.
+   - `SENDER_NAME` and `SENDER_POSTAL_ADDRESS`: **required by US law in every commercial
+     email**. Until it is set, Growth does not draft outreach. A PO box or registered office is fine.
+   - `MIMI_GATEWAY_KEY`: the same value as `MIMI_GATEWAY_KEY` in `mimi-social/.env`.
+   - Optional `MIMI_INBOX_DIR`: absolute path of `mimi-social/media/inbox` for weekly post ideas.
+   - Optional tracker access, below. Optional weekly email via Resend.
+3. `node src/run.mjs check`: tests every connection and changes nothing.
+4. Try single jobs: `node src/run.mjs once growth.qualify`, `node src/run.mjs once ops.weekly`.
+5. Run it all the time with `launchd/com.alphacentauric.agents.plist` (steps inside the file),
+   or just `npm start` in a terminal.
+
+### Optional: let Operations read the tracker (read-only)
+
+Google Cloud console > project `alphacentauric-tracker-2026` > IAM > Service accounts > create one
+with **only** the role *Cloud Datastore Viewer*, create a JSON key, save it outside the repo,
+and set `FIREBASE_SERVICE_ACCOUNT_FILE` to its path and `TRACKER_UID` to your Firebase user id
+(Firebase console > Authentication > Users). The agent then sees invoices, payments, projects and
+how many client-journey emails were sent. It can't change anything with that role.
+
+## Lawful outreach (please read; not legal advice)
+
+- Only company websites found through web search are used. LinkedIn, social networks,
+  directories and data brokers are blocked in `src/compliance.mjs`.
+- Only shared company inboxes published on the company's own site (`info@`, `hello@`, `sales@`...)
+  are kept. Named people's addresses are ignored.
+- One-person businesses are skipped (UK PECR treats sole traders like consumers: no cold email).
+- Default countries are the **US and UK**. Germany and several other EU countries require prior
+  consent for marketing email even to businesses, and Canada (CASL) has strict consent rules too.
+  Don't add them without advice.
+- Every draft ends with your name, company, postal address and a clear opt-out (CAN-SPAM).
+- Opt-outs: in HQ, "Opt out" adds the address to `suppression_list`; the agents check it
+  before every draft. Honour opt-outs within 10 business days (CAN-SPAM).
+- Send from your normal mailbox, a handful a day. Bulk sending from Gmail risks your account.
+
+## Files
+
+```
+src/run.mjs         entry point and scheduler loop        src/schedule.mjs  job times
+src/growth.mjs      Growth agent                          src/ops.mjs       Operations agent
+src/mimi.mjs        bridge to Mimi's gateway API          src/tracker.mjs   read-only tracker access
+src/core.mjs        events, runs, approvals, memory, task queue
+src/compliance.mjs  outreach rules                        src/clients.mjs   HTTP clients
+test/               `npm test` (no network needed)
+```

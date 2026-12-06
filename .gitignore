@@ -10,3 +10,8 @@ dist
 paperwork-usd/dist/
 dist-template/
 __pycache__/
+
+# agents runtime files
+agents/.env
+agents/.state.json
+agents/logs/
