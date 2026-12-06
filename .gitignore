@@ -5,3 +5,8 @@ dist
 
 .env.local
 .env.*.local
+
+# Build outputs of sellable products
+paperwork-usd/dist/
+dist-template/
+__pycache__/
