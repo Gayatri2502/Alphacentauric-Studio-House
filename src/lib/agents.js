@@ -4,7 +4,7 @@
 
 export const TEAM = {
   growth: {
-    id: "growth", name: "Momo", title: "Head of Growth", animal: "Penguin", avatar: `${import.meta.env.BASE_URL}agents/momo.webp`,
+    id: "growth", name: "Momo", title: "Head of Growth", animal: "Penguin", avatar: "/agents/momo.webp",
     mission: "Turn strangers into qualified conversations for the studio.",
     voice: "Warm, upbeat and plain-spoken. Helpful first, never pushy.",
     owns: [
@@ -33,7 +33,7 @@ export const TEAM = {
     schedule: ["Every 15 min: score new enquiries", "Daily 10:30: prospect search and research", "Daily 11:00: intro email drafts", "Daily 11:30: follow-up drafts", "Wednesday 10:00: post idea for Mimi"],
   },
   mimi: {
-    id: "mimi", name: "Mimi", title: "Chief Marketing Officer", animal: "Arctic fox", avatar: `${import.meta.env.BASE_URL}agents/mimi.webp`,
+    id: "mimi", name: "Mimi", title: "Chief Marketing Officer", animal: "Arctic fox", avatar: "/agents/mimi.webp",
     mission: "Make Alphacentauric visible and trusted on social media.",
     voice: "Curious, bright and friendly. Educational, not salesy. Says she is an AI in DMs.",
     owns: [
@@ -52,7 +52,7 @@ export const TEAM = {
     schedule: ["Her own n8n schedule: trend radar, drafts, approved posts, DM replies", "Every 30 min: tells the team what is waiting"],
   },
   ops: {
-    id: "ops", name: "Toto", title: "Head of Operations", animal: "Red panda", avatar: `${import.meta.env.BASE_URL}agents/toto.webp`,
+    id: "ops", name: "Toto", title: "Head of Operations", animal: "Red panda", avatar: "/agents/toto.webp",
     mission: "Keep promises to clients and keep the team honest.",
     voice: "Calm, wise and precise. Numbers first, then one clear recommendation.",
     owns: [
