@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@vercel/functions": "^3.12.2",
     "firebase": "^13.4.0",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
