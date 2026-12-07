@@ -22,7 +22,7 @@ const NAV = [
 export default function Sidebar({ tab, setTab, businessName }) {
   return (
     <div className="sidebar" style={{ width: 216, flexShrink: 0, background: "var(--sidebar)", borderRight: "1px solid var(--border)", padding: "18px 12px", display: "flex", flexDirection: "column" }}>
-      <div className="sidebar-brand"><img className="sidebar-logo" src="/images/alphacentauric-logo.jpg" alt="Alphacentauric logo"/><div><strong>Alphacentauric</strong><small>Studio workspace</small></div></div>
+      <div className="sidebar-brand"><img className="sidebar-logo" src={`${import.meta.env.BASE_URL}images/alphacentauric-logo.jpg`} alt="Alphacentauric logo"/><div><strong>Alphacentauric</strong><small>Studio workspace</small></div></div>
       <div className="sidebar-caption">WORKSPACE</div>
       <button onClick={() => setTab("hq")} className={`sidebar-link sidebar-hq ${tab === "hq" ? "active" : ""}`}>
         <span className="sidebar-hq-faces" aria-hidden="true"><AgentAvatar agent="growth" size={18} /><AgentAvatar agent="mimi" size={18} /><AgentAvatar agent="ops" size={18} /></span> Agent HQ
