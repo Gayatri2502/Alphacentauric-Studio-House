@@ -24,6 +24,7 @@ export function readConfig(env = process.env) {
       timeoutMs: int(env.LLM_TIMEOUT_MS, 180_000),
     },
     ollamaApiKey: env.OLLAMA_API_KEY ?? '',
+    searxngUrl: (env.SEARXNG_URL ?? '').replace(/\/+$/, ''),
     growth: {
       countries: list(env.GROWTH_COUNTRIES || 'United States,United Kingdom'),
       segments: list(env.GROWTH_SEGMENTS || 'dental clinic groups|independent accounting firms', '|'),
@@ -50,7 +51,7 @@ export function readConfig(env = process.env) {
       from: env.REPORT_FROM ?? '',
       to: env.REPORT_TO ?? '',
     },
-    hqUrl: env.HQ_URL || 'https://alphacentauric.com/hq',
+    hqUrl: env.HQ_URL || 'https://gateway-amber-six.vercel.app',
   };
 }
 

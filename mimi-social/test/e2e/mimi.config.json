@@ -20,12 +20,10 @@
     "niche": "AI automation for small businesses"
   },
   "llm": {
-    "model": "claude-opus-5-5",
-    "dmModel": "claude-opus-5-5",
-    "researchEffort": "medium",
-    "draftEffort": "medium",
-    "dmEffort": "low",
-    "maxSearches": 8
+    "model": "test-model",
+    "dmModel": "",
+    "visionModel": "test-vision",
+    "maxSearches": 3
   },
   "meta": {
     "pageId": "PAGE1",
@@ -53,7 +51,8 @@
     "knowledge": "- We sell ready-to-use digital products: CRM, ERP and website templates, SaaS starter kits, dashboards, automation workflows, AI agent templates, e-books.\n- Products are delivered as downloads you can customise.\n- We also build custom AI software and automations for businesses; a human will reply with details and a quote.\n- Website: https://alphacentauric.com"
   },
   "endpoints": {
-    "anthropic": "http://mock:9000/anthropic",
+    "ollama": "http://mock:9000/ollama",
+    "ollamaSearch": "http://mock:9000/ollama",
     "graph": "http://mock:9000/graph",
     "threads": "http://mock:9000/threads",
     "linkedin": "http://mock:9000/linkedin",

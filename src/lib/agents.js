@@ -9,11 +9,13 @@ export const TEAM = {
     voice: "Warm, upbeat and plain-spoken. Helpful first, never pushy.",
     owns: [
       "Scoring every website enquiry (fit 0-100, hot/warm/cold/spam) within 15 minutes",
-      "Finding US/UK prospect companies from public web search (company inboxes only)",
+      "Finding US/UK prospect companies from public web search (company inboxes only, robots.txt respected)",
+      "Researching each prospect: problems seen on its site, services we could offer, a scored breakdown",
       "Drafting up to 5 intro emails a day for your approval, never sending them",
       "Turning DM leads from Mimi into a clear note for you",
       "Giving Mimi one post idea a week from what lead search learned",
       "Asking Toto to watch every hot lead until you reply",
+      "Up to 2 polite follow-ups per prospect, and rewriting drafts you send back with a note",
     ],
     never: [
       "Send an email or message to anyone",
@@ -28,7 +30,7 @@ export const TEAM = {
       ["Drafts you sent (of those you decided)", "≥ 60%"],
       ["Post ideas given to Mimi", "≥ 1 a week"],
     ],
-    schedule: ["Every 15 min: score new enquiries", "Daily 10:30: prospect search", "Daily 11:00: intro email drafts", "Wednesday 10:00: post idea for Mimi"],
+    schedule: ["Every 15 min: score new enquiries", "Daily 10:30: prospect search and research", "Daily 11:00: intro email drafts", "Daily 11:30: follow-up drafts", "Wednesday 10:00: post idea for Mimi"],
   },
   mimi: {
     id: "mimi", name: "Mimi", title: "Chief Marketing Officer", animal: "Arctic fox", avatar: "/agents/mimi.webp",
@@ -56,11 +58,12 @@ export const TEAM = {
     owns: [
       "Daily 09:00 check: overdue invoices, drafts waiting over 3 days, hot leads not answered",
       "Watching hot leads Momo hands over, and alerting you if one waits 24 hours",
-      "Monday report with every agent's KPI scorecard",
+      "Daily report at 18:00, Monday report with every agent's KPI scorecard, monthly report on the 1st",
       "Job health: noticing when an agent's jobs fail",
+      "Onboarding a won client: duplicate check, project plan, onboarding brief for your approval",
     ],
     never: [
-      "Email clients (the client journey already sends reminders)",
+      "Email clients without your approval (the onboarding brief waits in HQ)",
       "Change invoices, projects or payments (read-only access)",
       "Invent numbers: reports are written from data first",
     ],
@@ -69,7 +72,7 @@ export const TEAM = {
       ["Team jobs that failed", "≤ 5%"],
       ["Drafts waiting over 3 days (shared with you)", "0"],
     ],
-    schedule: ["Daily 09:00: daily check", "Monday 08:30: weekly report and scorecard", "24 h after a hot lead: follow-up check"],
+    schedule: ["Daily 09:00: daily check", "Daily 18:00: daily report", "Monday 08:30: weekly report and scorecard", "1st of the month: monthly report", "24 h after a hot lead: follow-up check"],
   },
 };
 
@@ -79,6 +82,7 @@ export const HANDOFFS = [
   { from: "mimi", to: "growth", what: "A DM needs a human (usually pricing)", then: "Momo writes you a summary in HQ" },
   { from: "growth", to: "mimi", what: "Weekly post idea from lead search", then: "A brief lands in Mimi's inbox for your review" },
   { from: "growth", to: "ops", what: "A website enquiry scored hot", then: "Toto checks after 24 h and alerts you if it is still unanswered" },
+  { from: "growth", to: "ops", what: "You mark a prospect won", then: "Toto plans the project and queues the onboarding brief for your approval" },
 ];
 
 // Which agent is responsible for what, on each page of this workspace.
@@ -106,4 +110,3 @@ export const DUTIES = {
   ],
 };
 
-export const LIVE_HQ_URL = "https://alphacentauric.com/hq";

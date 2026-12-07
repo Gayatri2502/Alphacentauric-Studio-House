@@ -1,4 +1,4 @@
-// Fake Anthropic / Meta / Threads / LinkedIn / X / YouTube endpoints for the
+// Fake Ollama / Meta / Threads / LinkedIn / X / YouTube endpoints for the
 // end-to-end test. Records every call to /calls so the test can assert on them.
 // It also downloads every public media URL Meta would fetch, to prove the
 // gateway serves approved media over the "public" port.
@@ -6,7 +6,7 @@ import http from 'node:http';
 
 const calls = [];
 
-// Canned, realistic copy for the visual demo. Real runs get this text from Claude.
+// Canned, realistic copy for the visual demo. Real runs get this text from the local Ollama model.
 const DEMO_COPY = [
   {
     key: 'Freelance. tracker',
@@ -66,20 +66,20 @@ async function probe(url) {
   return { url, status: r.status, bytes: (await r.arrayBuffer()).byteLength };
 }
 
-function claude(body) {
-  const schema = body.output_config?.format?.schema;
-  const text = (obj) => ({ id: 'msg_' + seq++, type: 'message', role: 'assistant', model: body.model, stop_reason: 'end_turn', content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj) }] });
-  if (body.tools?.some((t) => t.name === 'web_search')) {
-    const r = text('Here is the brief.\n```json\n' + JSON.stringify({ summary: 'AI agents for SMBs are trending.', topics: [{ topic: 'AI receptionists', why_now: 'launches', source: 'https://example.com' }], keywords: ['ai agent'], hashtags: { instagram: ['aiagents'] }, formats: ['carousel'], avoid: [] }) + '\n```');
-    r.content.unshift({ type: 'web_search_tool_result', tool_use_id: 'x', content: [{ type: 'web_search_result', url: 'https://example.com', title: 'Example' }] });
-    return r;
+// Fake local Ollama /api/chat: answers by the JSON schema in "format".
+function ollama(body) {
+  const schema = body.format;
+  const text = (obj) => ({ model: body.model, created_at: new Date().toISOString(), done: true, message: { role: 'assistant', content: typeof obj === 'string' ? obj : JSON.stringify(obj) } });
+  const all = JSON.stringify(body.messages);
+  if (schema?.properties?.topics) {
+    return text({ summary: all.includes('example.com/trend') ? 'AI agents for SMBs are trending.' : 'No sources.', topics: [{ topic: 'AI receptionists', why_now: 'launches', source: 'https://example.com/trend' }], keywords: ['ai agent'], hashtags: { instagram: ['aiagents'] }, formats: ['carousel'], avoid: [] });
   }
   if (schema?.properties?.strategy_note) {
-    const hasImage = body.messages[0].content.some((b) => b.type === 'image');
-    const all = JSON.stringify(body.messages);
+    const user = body.messages.find((m) => m.role === 'user');
+    const hasImage = Array.isArray(user?.images) && user.images.length > 0;
     const demo = DEMO_COPY.find((d) => all.includes(d.key));
     if (demo) return text({ ...demo.drafts, strategy_note: demo.drafts.strategy_note + (hasImage ? ' (Mimi received the photos.)' : '') });
-    const forceError = JSON.stringify(body.messages).includes('FORCE_FB_ERROR');
+    const forceError = all.includes('FORCE_FB_ERROR');
     return text({
       strategy_note: `Used the AI agents trend. image_seen=${hasImage}`,
       keywords: ['crm template'],
@@ -92,7 +92,7 @@ function claude(body) {
     });
   }
   if (schema?.properties?.handoff) {
-    const msg = body.messages[0].content;
+    const msg = body.messages.find((m) => m.role === 'user').content;
     const handoff = /price|quote/i.test(msg);
     return text({ reply: handoff ? "Hi, I'm Mimi, Alphacentauric's AI assistant. A human from our team will reply soon." : "Hi, I'm Mimi, Alphacentauric's AI assistant! Follow @alphacentauric for updates.", handoff, included_follow_invite: !handoff, summary: msg.slice(0, 50) });
   }
@@ -111,10 +111,11 @@ http
     calls.push(call);
     const p = url.pathname;
 
-    // ---- Anthropic
-    if (p === '/anthropic/v1/messages') {
-      if (req.headers['x-api-key'] !== 'test-anthropic-key') return send(res, 401, { type: 'error', error: { type: 'authentication_error', message: 'bad key' } });
-      return send(res, 200, claude(body));
+    // ---- Ollama (local chat, no key) and Ollama web search (Bearer key)
+    if (p === '/ollama/api/chat') return send(res, 200, ollama(body));
+    if (p === '/ollama/api/web_search') {
+      if (req.headers.authorization !== 'Bearer test-ollama-key') return send(res, 401, { error: 'unauthorized' });
+      return send(res, 200, { results: [{ title: 'Trend', url: 'https://example.com/trend', content: 'AI receptionists are trending for ' + body.query }] });
     }
 
     // ---- Meta Graph

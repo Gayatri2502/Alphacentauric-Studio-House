@@ -7,7 +7,8 @@ Menu names on developer portals change often. If a label below does not match, s
 ## 1. Prerequisites
 
 - Docker Desktop running.
-- An Anthropic API account: sign in at https://console.anthropic.com, create an API key, add a small credit balance and a monthly spend limit.
+- Ollama installed and running on the Mac (https://ollama.com/download), with the model pulled: `ollama pull qwen2.5:14b` (or `llama3.1:8b` on 8 GB RAM). Free, runs locally.
+- A free ollama.com account and API key for web search (Settings → Keys). Only the trend radar uses it.
 - For Meta: a **Facebook Page**, and an **Instagram Business or Creator account linked to that Page**.
 
 ## 2. Fill in `.env`
@@ -61,7 +62,7 @@ Two ways, pick one:
 |---|---|---|
 | Mimi Gateway Key | Header Auth | name `x-mimi-key`, value = `MIMI_GATEWAY_KEY` |
 | Mimi DM Webhook Secret | Header Auth | name `x-mimi-webhook-secret`, value = `N8N_DM_WEBHOOK_SECRET` |
-| Anthropic API Key | Header Auth | name `x-api-key`, value = your Anthropic key |
+| Ollama Web Search Key | Header Auth | name `Authorization`, value = `Bearer ` + your ollama.com key |
 | Meta Page Token | Query Auth | name `access_token`, value = Page token (step 6) |
 | Threads Token | Query Auth | name `access_token`, value = Threads token (step 7) |
 | LinkedIn account | LinkedIn OAuth2 API | client id/secret (step 8), then click **Connect** |

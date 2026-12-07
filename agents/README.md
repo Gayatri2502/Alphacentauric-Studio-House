@@ -2,22 +2,28 @@
 
 Three agents work as a small management team. **They never send an email to a client or
 post anything publicly.** Anything outward-facing becomes a draft in the `approvals` table,
-and you approve and send it yourself from **HQ** (`alphacentauric.com/hq`).
+and you approve it in **Agent HQ** inside the Studio workspace app (sidebar → Agent HQ).
+Approved emails go out once from your connected Google account through the workspace's Firebase functions.
 Who does what, KPIs, permissions and the hand-off protocol: **[TEAM.md](TEAM.md)**.
 
 | Agent | Where it runs | What it does | What it can't do |
 |---|---|---|---|
 | **Mimi**, CMO (`mimi`) | n8n in `mimi-social/` (unchanged) | Social posts, DM replies (as before) | Publish without your approval in her review page |
-| **Momo**, Head of Growth (`growth`) | `agents/` on your Mac | Scores website enquiries, finds prospect companies with web search, drafts intro emails (max 5/day), suggests 1 post idea a week to Mimi, hands hot leads to Toto | Send emails, use LinkedIn, collect personal addresses |
-| **Toto**, Head of Operations (`ops`) | `agents/` on your Mac | Daily alerts (overdue invoices, stale drafts, unanswered hot leads), Monday report with each agent's KPI scorecard | Email clients (the tracker's client journey already does reminders) |
+| **Momo**, Head of Growth (`growth`) | `agents/` on your Mac | Scores website enquiries; finds prospect companies (Ollama web search, optional SearXNG), reads their public pages if robots.txt allows, stores the research (`prospects`, `prospect_pages`) and a scored breakdown (`lead_scores`); drafts intro emails (max 5/day) and up to 2 follow-ups; rewrites drafts you send back with a note; hands won clients and hot leads to Toto | Send emails, use LinkedIn/Google Maps/directories, collect personal addresses |
+| **Toto**, Head of Operations (`ops`) | `agents/` on your Mac | Daily alerts and daily report, Monday report with KPI scorecard, monthly report; for a won client: checks the workspace for duplicates (read-only), drafts a project plan (phases, tasks, deliverables) and queues the onboarding brief for your approval | Write to the workspace, email clients without your approval |
 
-"Training" = persona prompt + notes you teach in HQ + hard rules in code + weekly KPIs. No model
+"Training" = persona prompt + playbook notes (`agent_memory`) + hard rules in code + weekly KPIs. No model
 fine-tuning; see TEAM.md for why.
 
 They talk to each other through the `agent_tasks` table (a task queue), log what they do in
 `agent_events`, and keep notes in `agent_memory`. All tables are in the Supabase project
 `alphacentauric-leads`; the migration is in the Alphacentauric repo:
-`supabase/migrations/20261207090000_create_agent_team.sql`.
+`supabase/migrations/20261207090000_create_agent_team.sql` and `20261207150000_agent_system_v2.sql`.
+
+**Hand-offs and approvals.** A task in `agent_tasks` is created by one agent (`from_agent`), claimed by
+the assigned agent (`to_agent`, row-locked so two can't take it), and ends `done` or `failed` (5 tries
+with back-off). If the work needs you, the task waits as `awaiting_approval` linked to the approval, and
+closes itself when you decide in HQ (sent = done; rejected = failed). Every step is logged in `agent_events`.
 
 ## Schedule (your Mac's time zone, set `TZ` in `.env`)
 
@@ -25,10 +31,14 @@ They talk to each other through the `agent_tasks` table (a task queue), log what
 |---|---|
 | every 2 min | process tasks agents sent each other |
 | every 15 min | Momo scores new website enquiries |
+| every 30 min | Momo rewrites drafts you sent back with "Request changes" |
 | every 30 min | read Mimi: posts waiting for review, failed posts, DMs that need you |
 | daily 09:00 | Toto: daily check |
 | daily 10:30 | Momo: prospect search (3 searches) |
 | daily 11:00 | Momo: drafts intro emails (up to 5) |
+| daily 11:30 | Momo: follow-up drafts (day 4 and day 10 after sending, max 2, stops when you mark a reply) |
+| daily 18:00 | Toto: daily report |
+| daily 08:45 | Toto: monthly report (only on the first run of a new month) |
 | Wednesday 10:00 | Momo suggests a post idea to Mimi |
 | Monday 08:30 | Toto: weekly report and team scorecard (saved in HQ, optional email to you) |
 
@@ -78,6 +88,42 @@ and set `FIREBASE_SERVICE_ACCOUNT_FILE` to its path and `TRACKER_UID` to your Fi
 (Firebase console > Authentication > Users). The agent then sees invoices, payments, projects and
 how many client-journey emails were sent. It can't change anything with that role.
 
+## Agent HQ in the workspace app (one-time setup)
+
+HQ reads the agent tables through four Firebase callables in `functions/hqServer.cjs`
+(`hqSnapshot`, `decideApproval`, `recordApprovalExecution`, `updateProspect`). Only the signed-in owner
+can call them, and the Supabase secret key stays in Firebase Secret Manager, never in the browser.
+
+```bash
+cd functions
+firebase functions:secrets:set HQ_SUPABASE_URL          # https://dofriysxflcujezspnoo.supabase.co
+firebase functions:secrets:set HQ_SUPABASE_SECRET_KEY   # the same sb_secret_... key as agents/.env
+firebase deploy --only functions
+```
+
+Until then, HQ shows a setup note and a "Preview with sample data" button.
+
+What each approval does when you press Approve:
+
+| Kind | Executed by |
+|---|---|
+| Intro email, follow-up, enquiry reply, client update | `decideApproval` sends it once from your Gmail (suppression list re-checked at send time) |
+| Onboarding brief | existing `sendOnboardingBrief` |
+| Quotation | existing `sendQuotation` |
+| Meeting | existing `bookClientMeeting` |
+| Social post | marked approved; Mimi's own review page still publishes |
+
+## Prospect research rules
+
+- Search: Ollama web search (`OLLAMA_API_KEY`), plus optional self-hosted SearXNG (`SEARXNG_URL`,
+  enable `json` in its `search.formats`). No scraping of Google, Google Maps, Yelp, LinkedIn or directories.
+- Every page fetch is checked against the site's `robots.txt` first (user agent `AlphacentauricResearchBot`);
+  blocked sites are skipped and counted.
+- One prospect per domain (unique index); the domain is checked before any page is read.
+- Stored per prospect: category, city/region/country, shared inbox, phone, social links, problems seen
+  on the site, services we could offer, a summary, and the pages read (`prospect_pages`, text excerpt ≤ 8 KB).
+- The AI's answer must pass a schema check (`validateResearch` in `src/research.mjs`) or it is retried.
+
 ## Lawful outreach (please read; not legal advice)
 
 - Only company websites found through web search are used. LinkedIn, social networks,
@@ -89,7 +135,7 @@ how many client-journey emails were sent. It can't change anything with that rol
   consent for marketing email even to businesses, and Canada (CASL) has strict consent rules too.
   Don't add them without advice.
 - Every draft ends with your name, company, postal address and a clear opt-out (CAN-SPAM).
-- Opt-outs: in HQ, "Opt out" adds the address to `suppression_list`; the agents check it
+- Opt-outs: in HQ, "Reject + opt out" or the prospect stage "opted-out" adds the address to `suppression_list`; the agents check it
   before every draft. Honour opt-outs within 10 business days (CAN-SPAM).
 - Send from your normal mailbox, a handful a day. Bulk sending from Gmail risks your account.
 
@@ -101,5 +147,6 @@ src/growth.mjs      Growth agent                          src/ops.mjs       Oper
 src/mimi.mjs        bridge to Mimi's gateway API          src/tracker.mjs   read-only tracker access
 src/team.mjs        personas, KPIs, hand-offs, persona prompt   src/core.mjs  events, runs, approvals, memory, task queue
 src/compliance.mjs  outreach rules                        src/clients.mjs   HTTP clients
+src/research.mjs    robots.txt, contacts, SearXNG, research schema
 test/               `npm test` (no network needed)
 ```

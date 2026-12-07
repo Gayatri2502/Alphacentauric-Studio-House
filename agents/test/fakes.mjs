@@ -4,7 +4,7 @@ import { HttpError } from '../src/clients.mjs';
 
 const UNIQUE = {
   prospects: ['domain'], approvals: ['dedupe_key'], agent_tasks: ['dedupe_key'],
-  lead_scores: ['enquiry_id'], agent_memory: ['agent', 'key'], agent_reports: ['agent', 'period', 'period_start'],
+  lead_scores: ['enquiry_id'], prospect_pages: ['prospect_id', 'url'], agent_memory: ['agent', 'key'], agent_reports: ['agent', 'period', 'period_start'],
   suppression_list: ['value'],
 };
 const DEFAULTS = {

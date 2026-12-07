@@ -11,6 +11,7 @@ import { parseJsonObject, stripThinking, chatModel } from '../src/clients.mjs';
 import {
   domainOf, isBlockedDomain, roleEmailsFor, isSuppressed, outreachFooter, canDraftOutreach, lintOutreach,
 } from '../src/compliance.mjs';
+import { parseRobots, robotsAllows, findPhone, socialLinks, validateResearch } from '../src/research.mjs';
 import { HANDOFFS, personaPrompt, scorecard, scorecardMarkdown, withPersona } from '../src/team.mjs';
 import { fakeDb, fakeLlm, fakeWeb } from './fakes.mjs';
 
@@ -79,8 +80,9 @@ test('growth: prospect search keeps businesses with a role inbox, skips blocked 
   const db = fakeDb({ suppression_list: [{ value: 'optedout.com' }] });
   const c = core(db);
   const web = fakeWeb({
-    'https://brightsmile.com': { title: 'Bright Smile Dental', content: 'Five locations. ', links: ['https://brightsmile.com/contact-us'] },
-    'https://brightsmile.com/contact-us': { content: 'Email info@brightsmile.com or dr.lee@brightsmile.com' },
+    'https://brightsmile.com': { title: 'Bright Smile Dental', content: 'Five locations. ', links: ['https://brightsmile.com/contact-us', 'https://www.instagram.com/brightsmile', 'https://facebook.com/sharer/x'] },
+    'https://brightsmile.com/contact-us': { content: 'Email info@brightsmile.com or dr.lee@brightsmile.com. Call (512) 555-0142.' },
+    'https://blockedbyrobots.com': { title: 'Nope', content: 'info@blockedbyrobots.com' },
     'https://solodentist.com': { title: 'Dr Solo', content: 'hello@solodentist.com' },
     'https://optedout.com': { title: 'Opted', content: 'info@optedout.com' },
   }, [
@@ -88,19 +90,49 @@ test('growth: prospect search keeps businesses with a role inbox, skips blocked 
     { url: 'https://brightsmile.com/' },
     { url: 'https://solodentist.com' },
     { url: 'https://optedout.com' },
+    { url: 'https://blockedbyrobots.com' },
   ]);
-  const llm = fakeLlm({
-    'You qualify B2B prospects': ([, u]) => (u.content.includes('Dr Solo')
-      ? { company: 'Dr Solo', is_business: true, is_sole_trader: true, industry: 'dental', country: 'US', fit_score: 70, fit_reason: 'x' }
-      : { company: 'Bright Smile Dental', is_business: true, is_sole_trader: false, industry: 'dental', country: 'United States', fit_score: 80, fit_reason: 'Five clinics, phone booking only' }),
+  const research = (company, soleTrader) => ({
+    company, is_business: true, is_sole_trader: soleTrader, category: 'Dental clinic group', industry: 'dental',
+    city: 'Austin', region: 'Texas', country: 'United States',
+    problems: ['Booking only by phone'], potential_services: ['booking_system', 'ai_agent'],
+    summary: 'Five clinics, phone booking only', breakdown: { fit: 22, budget: 20, need: 20, reachability: 18 }, priority: 'hot',
   });
-  const g = growthAgent({ db, c, llm, web, cfg, log: quiet });
+  const llm = fakeLlm({
+    'You qualify B2B prospects': ([, u]) => (u.content.includes('Dr Solo') ? research('Dr Solo', true) : research('Bright Smile Dental', false)),
+  });
+  const robots = { allowed: async (url) => !url.includes('blockedbyrobots.com') };
+  const g = growthAgent({ db, c, llm, web, robots, cfg, log: quiet });
   const res = await g.findProspects();
   assert.equal(res.found, 1);
+  assert.equal(res.blocked, 1);
   const [p] = db.tables.prospects;
   assert.equal(p.domain, 'brightsmile.com');
   assert.equal(p.contact_email, 'info@brightsmile.com');
+  assert.equal(p.fit_score, 80);
+  assert.equal(p.city, 'Austin');
+  assert.equal(p.phone, '(512) 555-0142');
+  assert.deepEqual(p.socials, { instagram: 'https://instagram.com/brightsmile' });
+  assert.deepEqual(p.problems, ['Booking only by phone']);
+  assert.equal(db.tables.prospect_pages.length, 2);
+  assert.ok(db.tables.prospect_pages.every((pg) => pg.prospect_id === p.id && pg.content_hash));
+  const score = db.tables.lead_scores.find((s) => s.prospect_id === p.id);
+  assert.equal(score.fit_score, 80);
+  assert.equal(score.priority, 'hot');
   assert.equal(p.contact_source, 'https://brightsmile.com/contact-us');
+});
+
+test('research: robots.txt rules, phone and social extraction, schema', () => {
+  const rules = parseRobots('User-agent: *\nDisallow: /private\nAllow: /private/ok\n\nUser-agent: badbot\nDisallow: /');
+  assert.equal(robotsAllows(rules, '/'), true);
+  assert.equal(robotsAllows(rules, '/private/x'), false);
+  assert.equal(robotsAllows(rules, '/private/ok'), true);
+  assert.equal(robotsAllows(parseRobots('User-agent: AlphacentauricResearchBot\nDisallow: /'), '/a'), false);
+  assert.equal(robotsAllows(parseRobots('User-agent: *\nDisallow:'), '/a'), true);
+  assert.equal(findPhone('Call +44 20 7946 0958 today'), '+44 20 7946 0958');
+  assert.equal(findPhone('no phone here 2024'), null);
+  assert.deepEqual(socialLinks(['https://x.com/acme', 'https://twitter.com/intent/tweet']), { x: 'https://x.com/acme' });
+  assert.match(validateResearch({ company: 'A', is_business: true, is_sole_trader: false, problems: [], potential_services: ['spaceships'], summary: 's', breakdown: { fit: 1, budget: 1, need: 1, reachability: 1 }, priority: 'hot' }), /potential_services/);
 });
 
 test('growth: drafts go to approvals with the legal footer, respect the daily limit and opt-outs', async () => {
@@ -293,4 +325,77 @@ test('team: the workspace HQ (src/lib/agents.js) matches the agents\' own defini
     assert.equal(SHOWN[id].owns.length, TEAM[id].owns.length);
   }
   assert.deepEqual(SHOWN_HANDOFFS.map((h) => `${h.from}>${h.to}`), REAL.map((h) => `${h.from}>${h.to}`));
+});
+
+test('hand-off: won prospect -> Toto plans the project, waits for your approval, then completes', async () => {
+  const pid = '11111111-1111-4111-8111-111111111111';
+  const db = fakeDb({
+    prospects: [{ id: pid, company: 'Bright Smile', domain: 'brightsmile.com', website: 'https://brightsmile.com', contact_email: 'info@brightsmile.com', status: 'won', problems: ['Phone-only booking'], potential_services: ['booking_system'] }],
+    agent_tasks: [{ id: 't1', from_agent: 'growth', to_agent: 'ops', kind: 'onboard_client', payload: { prospectId: pid }, status: 'queued', attempts: 0, run_after: new Date(Date.now() - 1000).toISOString() }],
+  });
+  const c = core(db);
+  const llm = fakeLlm({ 'planning a client project': () => ({ phases: [{ name: 'Discovery', weeks: 1, tasks: ['Kick-off call'], deliverable: 'Scope doc' }, { name: 'Build', weeks: 4, tasks: ['Booking flow'], deliverable: 'Working booking system' }], checklist: ['Logo', 'Calendar access'], risks: [] }) });
+  const ops = opsAgent({ db, c, llm, tracker: { enabled: false }, mimi: { enabled: false }, cfg, log: quiet });
+  await drainQueue(c, 'ops', ops.handlers, { log: quiet });
+  const task = db.tables.agent_tasks[0];
+  assert.equal(task.status, 'awaiting_approval');
+  const [a] = db.tables.approvals;
+  assert.equal(a.kind, 'onboarding');
+  assert.equal(task.approval_id, a.id);
+  assert.equal(a.payload.leadId, pid);
+  assert.match(a.body, /Discovery \(1 wk\)/);
+  assert.equal(db.tables.agent_memory.find((m) => m.key === `project:${pid}`).value.phases.length, 2);
+  assert.equal(await c.settleAwaiting(), 0); // still pending
+  a.status = 'sent';
+  assert.equal(await c.settleAwaiting(), 1);
+  assert.equal(task.status, 'done');
+  assert.ok(db.tables.agent_events.some((e) => e.type === 'task_done'));
+});
+
+test('growth: "request changes" drafts are rewritten and go back to pending', async () => {
+  const db = fakeDb({ approvals: [{ id: 'a1', agent: 'growth', kind: 'outreach_email', title: 'Intro', subject: 'Old', body: 'Old body', status: 'changes_requested', decided_note: 'Shorter, mention booking' }] });
+  const c = core(db);
+  const llm = fakeLlm({ 'You revise a B2B email draft': () => goodDraft });
+  const g = growthAgent({ db, c, llm, web: { enabled: false }, robots: { allowed: async () => true }, cfg, log: quiet });
+  assert.deepEqual(await g.reviseDrafts(), { revised: 1 });
+  const a = db.tables.approvals[0];
+  assert.equal(a.status, 'pending');
+  assert.equal(a.subject, goodDraft.subject);
+  assert.match(a.body, /1 Example Street/);
+});
+
+test('growth: follow-ups at day 4, never more than 2, never to opted-out', async () => {
+  const sentAt = new Date(Date.now() - 5 * 86400_000).toISOString();
+  const db = fakeDb({
+    prospects: [
+      { id: 'p1', company: 'Quiet Co', contact_email: 'info@quiet.com', status: 'contacted' },
+      { id: 'p2', company: 'Gone Co', contact_email: 'info@gone.com', status: 'contacted' },
+    ],
+    approvals: [
+      { id: 'a1', kind: 'outreach_email', ref_id: 'p1', status: 'sent', executed_at: sentAt, subject: 'Hi' },
+      { id: 'a2', kind: 'outreach_email', ref_id: 'p2', status: 'sent', executed_at: sentAt, subject: 'Hi' },
+    ],
+    suppression_list: [{ value: 'gone.com' }],
+  });
+  const c = core(db);
+  const llm = fakeLlm({ 'polite follow-up': () => ({ subject: 'Quick follow-up', body: 'Just checking in with one idea.' }) });
+  const g = growthAgent({ db, c, llm, web: { enabled: false }, robots: { allowed: async () => true }, cfg, log: quiet });
+  assert.deepEqual(await g.draftFollowUps(), { drafted: 1 });
+  assert.deepEqual(await g.draftFollowUps(), { drafted: 0 }); // dedupe
+  const f = db.tables.approvals.find((x) => x.kind === 'follow_up');
+  assert.equal(f.to_email, 'info@quiet.com');
+});
+
+test('ops: daily and monthly reports are saved; monthly only once a month', async () => {
+  const db = fakeDb();
+  const c = core(db);
+  const llm = fakeLlm({ 'Using only the numbers': () => '- All quiet.' });
+  const ops = opsAgent({ db, c, llm, tracker: { enabled: false }, mimi: { enabled: false }, cfg, log: quiet });
+  await ops.dailyReport();
+  const now = new Date('2026-12-01T09:00:00');
+  await ops.monthlyReport({ now });
+  assert.deepEqual(await ops.monthlyReport({ now }), { skipped: 'already written this month' });
+  const periods = db.tables.agent_reports.map((r) => r.period).sort();
+  assert.deepEqual(periods, ['daily', 'monthly']);
+  assert.match(db.tables.agent_reports.find((r) => r.period === 'monthly').title, /November 2026/);
 });
