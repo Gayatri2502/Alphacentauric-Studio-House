@@ -1,0 +1,13 @@
+# Copied to config/settings.yml by setup.sh (secret_key filled in there). Docs: https://docs.searxng.org/admin/settings/
+use_default_settings: true
+general:
+  instance_name: "Alphacentauric search (private)"
+server:
+  secret_key: "__SECRET__"
+  limiter: false        # private, localhost-only instance: no bot limiter needed
+  image_proxy: false
+search:
+  safe_search: 1
+  formats:
+    - html
+    - json              # Momo calls /search?format=json

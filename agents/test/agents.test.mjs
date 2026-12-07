@@ -11,7 +11,7 @@ import { parseJsonObject, stripThinking, chatModel } from '../src/clients.mjs';
 import {
   domainOf, isBlockedDomain, roleEmailsFor, isSuppressed, outreachFooter, canDraftOutreach, lintOutreach,
 } from '../src/compliance.mjs';
-import { parseRobots, robotsAllows, findPhone, socialLinks, validateResearch } from '../src/research.mjs';
+import { parseRobots, robotsAllows, findPhone, socialLinks, validateResearch, htmlToPage, pageReader, searxng } from '../src/research.mjs';
 import { HANDOFFS, personaPrompt, scorecard, scorecardMarkdown, withPersona } from '../src/team.mjs';
 import { fakeDb, fakeLlm, fakeWeb } from './fakes.mjs';
 
@@ -398,4 +398,42 @@ test('ops: daily and monthly reports are saved; monthly only once a month', asyn
   const periods = db.tables.agent_reports.map((r) => r.period).sort();
   assert.deepEqual(periods, ['daily', 'monthly']);
   assert.match(db.tables.agent_reports.find((r) => r.period === 'monthly').title, /November 2026/);
+});
+
+test('research: direct page reader turns HTML into text, title and links', async () => {
+  const html = `<html><head><title>Bright Smile &amp; Co</title><style>.x{}</style><script>var a=1</script></head>
+<body><h1>Book&nbsp;now</h1><p>Call (512) 555-0142</p><a href="/contact-us">Contact</a>
+<a href="mailto:info@brightsmile.com">Email us</a><a href="https://instagram.com/brightsmile">IG</a></body></html>`;
+  const page = htmlToPage(html, 'https://brightsmile.com/');
+  assert.equal(page.title, 'Bright Smile & Co');
+  assert.ok(page.content.includes('Book now'));
+  assert.ok(page.content.includes('info@brightsmile.com'));
+  assert.ok(!page.content.includes('var a'));
+  assert.ok(page.links.includes('https://brightsmile.com/contact-us'));
+  assert.ok(page.links.includes('https://instagram.com/brightsmile'));
+  const reader = pageReader({ fetchImpl: async () => new Response(html, { headers: { 'content-type': 'text/html' } }) });
+  assert.equal((await reader.fetchPage('https://brightsmile.com/')).title, 'Bright Smile & Co');
+  const pdf = pageReader({ fetchImpl: async () => new Response('x', { headers: { 'content-type': 'application/pdf' } }) });
+  await assert.rejects(pdf.fetchPage('https://x.com/a.pdf'), /not an HTML page/);
+});
+
+test('growth: SearXNG + direct reader find prospects without any Ollama key', async () => {
+  const db = fakeDb();
+  const c = core(db);
+  const site = `<title>Bright Smile Dental</title><p>Five clinics. info@brightsmile.com</p><a href="/contact-us">Contact</a>`;
+  const reader = pageReader({ fetchImpl: async (url) => new Response(site, { headers: { 'content-type': 'text/html' } }) });
+  const searx = searxng({ baseUrl: 'http://searx.local', fetchImpl: async () => Response.json({ results: [{ url: 'https://brightsmile.com/', title: 'Bright Smile', content: '' }] }) });
+  const web = { enabled: false, search: async () => { throw new Error('should not be called'); }, fetchPage: async () => { throw new Error('should not be called'); } };
+  const llm = fakeLlm({
+    'You qualify B2B prospects': () => ({
+      company: 'Bright Smile Dental', is_business: true, is_sole_trader: false, category: 'Dental', industry: 'dental',
+      city: 'Austin', region: 'Texas', country: 'United States', problems: ['Booking only by phone'], potential_services: ['booking_system'],
+      summary: 'Five clinics', breakdown: { fit: 20, budget: 20, need: 20, reachability: 20 }, priority: 'warm',
+    }),
+  });
+  const g = growthAgent({ db, c, llm, web, searx, reader, robots: { allowed: async () => true }, cfg, log: quiet });
+  const res = await g.findProspects();
+  assert.equal(res.found, 1);
+  assert.equal(db.tables.prospects[0].contact_email, 'info@brightsmile.com');
+  assert.ok(db.tables.prospect_pages.every((pg) => pg.fetched_with === 'fetch'));
 });

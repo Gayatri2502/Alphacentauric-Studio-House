@@ -1,0 +1,13 @@
+# Free, self-hosted web search for Momo (replaces the paid Ollama web search).
+# Start: ./searxng/setup.sh   (creates config/settings.yml with a random secret, then starts this)
+# Only reachable from this Mac (127.0.0.1). Port 8888 because Mimi's review page uses 8080.
+services:
+  searxng:
+    image: docker.io/searxng/searxng:latest
+    container_name: alphacentauric-searxng
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8888:8080"
+    volumes:
+      - ./config/:/etc/searxng/
+      - ./data/:/var/cache/searxng/
