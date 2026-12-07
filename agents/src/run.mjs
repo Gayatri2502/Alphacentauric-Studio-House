@@ -10,7 +10,7 @@ import { AGENTS_DIR, loadEnvFile, problems, readConfig } from './config.mjs';
 import { chatModel, mimiGateway, supabase, webTools } from './clients.mjs';
 import { core, drainQueue } from './core.mjs';
 import { growthAgent } from './growth.mjs';
-import { robotsChecker, searxng } from './research.mjs';
+import { robotsChecker, searxng, pageReader } from './research.mjs';
 import { opsAgent } from './ops.mjs';
 import { mimiBridge } from './mimi.mjs';
 import { trackerReader } from './tracker.mjs';
@@ -31,7 +31,7 @@ export function buildTeam(cfg, log = console) {
   const momoLlm = withPersona(llm, 'growth', playbook('growth'));
   const totoLlm = withPersona(llm, 'ops', playbook('ops'));
   const searx = searxng({ baseUrl: cfg.searxngUrl });
-  const growth = growthAgent({ db, c, llm: momoLlm, web, searx, robots: robotsChecker(), cfg, log });
+  const growth = growthAgent({ db, c, llm: momoLlm, web, searx, reader: pageReader(), robots: robotsChecker(), cfg, log });
   const ops = opsAgent({ db, c, llm: totoLlm, tracker, mimi, cfg, log });
   const bridge = mimiBridge({ c, mimi, cfg, log });
 
@@ -54,7 +54,7 @@ export function buildTeam(cfg, log = console) {
     'ops.daily': () => c.run('ops', 'daily', totoLlm, ops.dailyCheck),
     'ops.weekly': () => c.run('ops', 'weekly', totoLlm, ops.weeklyReport),
   };
-  return { db, llm, web, mimi, tracker, jobs };
+  return { db, llm, web, searx, mimi, tracker, jobs };
 }
 
 function readState() {
@@ -70,8 +70,9 @@ async function check(cfg, team) {
   for (const p of problems(cfg)) out.push(`FAIL  settings: ${p}`);
   await ok('Supabase tables', async () => { await team.db.select('agent_tasks', { select: 'id', limit: '1' }); return 'agent tables found'; });
   await ok(`AI model ${cfg.llm.model} at ${cfg.llm.baseUrl}`, async () => { const t = await team.llm.complete([{ role: 'user', content: 'Reply with the word ready.' }], { maxTokens: 10 }); return `replied "${t.slice(0, 20)}"`; });
-  if (team.web.enabled) await ok('Ollama web search', async () => `${(await team.web.search('Alphacentauric Studio', 1)).length} result(s)`);
-  else out.push('SKIP  Ollama web search: OLLAMA_API_KEY not set (no prospect search)');
+  if (team.searx.enabled) await ok(`SearXNG search at ${cfg.searxngUrl}`, async () => `${(await team.searx.search('dental clinic Austin Texas', 5)).length} result(s)`);
+  else if (team.web.enabled) await ok('Ollama web search', async () => `${(await team.web.search('Alphacentauric Studio', 1)).length} result(s)`);
+  else out.push('SKIP  Prospect search: set SEARXNG_URL (free) or OLLAMA_API_KEY');
   if (team.mimi.enabled) await ok('Mimi gateway', async () => `${(await team.mimi.posts()).length} post(s)`);
   else out.push('SKIP  Mimi gateway: MIMI_GATEWAY_KEY not set');
   if (team.tracker.enabled) await ok('Tracker (Firestore, read-only)', async () => { const { data } = await team.tracker.load(); return data ? `${(data.invoices ?? []).length} invoice(s)` : 'workspace not found'; });

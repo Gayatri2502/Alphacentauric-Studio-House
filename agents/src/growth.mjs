@@ -49,7 +49,7 @@ export function validateDraft(v) {
   return lint.length ? lint.join('; ') : null;
 }
 
-export function growthAgent({ db, c, llm, web, searx = null, robots = robotsChecker(), cfg, log = console }) {
+export function growthAgent({ db, c, llm, web, searx = null, reader = null, robots = robotsChecker(), cfg, log = console }) {
   async function suppressedSet() {
     const rows = await db.select('suppression_list', { select: 'value', limit: '10000' });
     return new Set((rows ?? []).map((r) => r.value.toLowerCase()));
@@ -98,7 +98,8 @@ hot = clear need, budget 3k+ and timeline within 3 months. spam = nonsense, SEO/
   //    Company-published shared inboxes only (info@, hello@ ...), no personal addresses, no LinkedIn.
   async function searchWeb(query) {
     const out = [];
-    if (web.enabled) out.push(...await web.search(query, 8).catch((err) => { log.warn?.(`[growth] Ollama search failed: ${err.message}`); return []; }));
+    // SearXNG is free and self-hosted, so when it is set it replaces the paid Ollama web search.
+    if (web.enabled && !searx?.enabled) out.push(...await web.search(query, 8).catch((err) => { log.warn?.(`[growth] Ollama search failed: ${err.message}`); return []; }));
     if (searx?.enabled) out.push(...await searx.search(query, 8).catch((err) => { log.warn?.(`[growth] SearXNG failed: ${err.message}`); return []; }));
     return out;
   }
@@ -107,15 +108,19 @@ hot = clear need, budget 3k+ and timeline within 3 months. spam = nonsense, SEO/
   async function readPage(url, pages) {
     const allowed = await robots.allowed(url);
     if (!allowed) { pages.push({ url, robots_allowed: false, http_status: null }); return null; }
-    const page = await web.fetchPage(url).catch(() => null);
+    // Free direct fetch first; Ollama web fetch only as a fallback when a key is set.
+    let page = null;
+    let via = 'fetch';
+    if (reader) page = await reader.fetchPage(url).catch((err) => { log.debug?.(`[growth] could not read ${url}: ${err.message}`); return null; });
+    if (!page && web.enabled) { page = await web.fetchPage(url).catch(() => null); via = 'ollama'; }
     if (!page) return null;
-    pages.push({ url, title: page.title, content: page.content, robots_allowed: true, http_status: 200, fetched_with: 'ollama' });
+    pages.push({ url, title: page.title, content: page.content, robots_allowed: true, http_status: page.status ?? 200, fetched_with: via });
     return page;
   }
 
   async function findProspects() {
     if (!web.enabled && !searx?.enabled) return { skipped: 'no search source: set OLLAMA_API_KEY or SEARXNG_URL' };
-    if (!web.enabled) return { skipped: 'OLLAMA_API_KEY not set (needed to read pages)' };
+    if (!reader && !web.enabled) return { skipped: 'no page reader configured' };
     const { countries, segments, searchesPerRun } = cfg.growth;
     const cursor = (await c.recall(AGENT, 'search_cursor', 0)) || 0;
     const combos = segments.flatMap((s) => countries.map((country) => ({ segment: s, country })));

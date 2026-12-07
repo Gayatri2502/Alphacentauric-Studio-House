@@ -110,6 +110,46 @@ export function searxng({ baseUrl, fetchImpl = fetch }) {
   };
 }
 
+// ---------- direct page reader (free; used instead of Ollama web fetch) ----------
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const decode = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
+  if (e[0] === '#') { const n = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1)); return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : ' '; }
+  return ENTITIES[e.toLowerCase()] ?? m;
+});
+
+// Turns an HTML page into { title, content (plain text), links (absolute URLs) }.
+export function htmlToPage(html, baseUrl) {
+  const src = String(html ?? '');
+  const title = decode((src.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '').replace(/\s+/g, ' ').trim()).slice(0, 300);
+  const links = [];
+  for (const m of src.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"'#]+)["']/gi)) {
+    try { const u = new URL(decode(m[1].trim()), baseUrl); if (/^https?:$/.test(u.protocol)) links.push(u.href); } catch {}
+  }
+  const content = decode(src
+    .replace(/<(script|style|noscript|svg|template|iframe)\b[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<a\b[^>]*?href\s*=\s*["']mailto:([^"'?]+)[^>]*>/gi, ' $1 ')
+    .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/header|\/footer)\b[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, ' '))
+    .replace(/[ \t\f\v\r]+/g, ' ').replace(/\s*\n\s*/g, '\n').replace(/\n{2,}/g, '\n').trim();
+  return { title, content: content.slice(0, 20_000), links: [...new Set(links)].slice(0, 300) };
+}
+
+// Fetches a public page with our own User-Agent (callers check robots.txt first).
+// HTML only, 2 MB cap, 20 s timeout. Throws on HTTP errors so the caller can skip the page.
+export function pageReader({ fetchImpl = fetch, maxBytes = 2_000_000 } = {}) {
+  return {
+    async fetchPage(url) {
+      const res = await fetchImpl(url, { headers: { 'user-agent': USER_AGENT, accept: 'text/html,application/xhtml+xml' }, redirect: 'follow', signal: AbortSignal.timeout(20_000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const type = res.headers.get('content-type') ?? '';
+      if (type && !/html|xml/i.test(type)) throw new Error(`not an HTML page (${type})`);
+      const text = (await res.text()).slice(0, maxBytes);
+      return { ...htmlToPage(text, res.url || url), status: res.status };
+    },
+  };
+}
+
 // ---------- the AI's analysis of one prospect ----------
 export const SERVICES = [
   'ai_agent', 'automation', 'web_app', 'website', 'crm_erp_dashboard', 'booking_system', 'ecommerce', 'mobile_app', 'seo_content',

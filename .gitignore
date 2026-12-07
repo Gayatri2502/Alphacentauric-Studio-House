@@ -15,3 +15,5 @@ __pycache__/
 agents/.env
 agents/.state.json
 agents/logs/
+agents/searxng/config/
+agents/searxng/data/

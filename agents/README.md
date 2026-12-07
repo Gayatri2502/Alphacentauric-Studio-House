@@ -9,7 +9,7 @@ Who does what, KPIs, permissions and the hand-off protocol: **[TEAM.md](TEAM.md)
 | Agent | Where it runs | What it does | What it can't do |
 |---|---|---|---|
 | **Mimi**, CMO (`mimi`) | n8n in `mimi-social/` (unchanged) | Social posts, DM replies (as before) | Publish without your approval in her review page |
-| **Momo**, Head of Growth (`growth`) | `agents/` on your Mac | Scores website enquiries; finds prospect companies (Ollama web search, optional SearXNG), reads their public pages if robots.txt allows, stores the research (`prospects`, `prospect_pages`) and a scored breakdown (`lead_scores`); drafts intro emails (max 5/day) and up to 2 follow-ups; rewrites drafts you send back with a note; hands won clients and hot leads to Toto | Send emails, use LinkedIn/Google Maps/directories, collect personal addresses |
+| **Momo**, Head of Growth (`growth`) | `agents/` on your Mac | Scores website enquiries; finds prospect companies (self-hosted SearXNG, or Ollama web search), reads their public pages if robots.txt allows, stores the research (`prospects`, `prospect_pages`) and a scored breakdown (`lead_scores`); drafts intro emails (max 5/day) and up to 2 follow-ups; rewrites drafts you send back with a note; hands won clients and hot leads to Toto | Send emails, use LinkedIn/Google Maps/directories, collect personal addresses |
 | **Toto**, Head of Operations (`ops`) | `agents/` on your Mac | Daily alerts and daily report, Monday report with KPI scorecard, monthly report; for a won client: checks the workspace for duplicates (read-only), drafts a project plan (phases, tasks, deliverables) and queues the onboarding brief for your approval | Write to the workspace, email clients without your approval |
 
 "Training" = persona prompt + playbook notes (`agent_memory`) + hard rules in code + weekly KPIs. No model
@@ -115,8 +115,12 @@ What each approval does when you press Approve:
 
 ## Prospect research rules
 
-- Search: Ollama web search (`OLLAMA_API_KEY`), plus optional self-hosted SearXNG (`SEARXNG_URL`,
-  enable `json` in its `search.formats`). No scraping of Google, Google Maps, Yelp, LinkedIn or directories.
+- Search: self-hosted SearXNG (free). Run `./searxng/setup.sh` on the Mac (Docker, localhost:8888 only),
+  then set `SEARXNG_URL=http://127.0.0.1:8888`. When SearXNG is set, the paid Ollama web search is not called.
+  Ollama web search (`OLLAMA_API_KEY`) still works as a fallback if you buy credits.
+  No scraping of Google, Google Maps, Yelp, LinkedIn or directories.
+- Pages are read with a plain HTTPS request (`pageReader` in `src/research.mjs`: HTML only, 2 MB cap, 20 s timeout);
+  Ollama web fetch is only a fallback when a key is set.
 - Every page fetch is checked against the site's `robots.txt` first (user agent `AlphacentauricResearchBot`);
   blocked sites are skipped and counted.
 - One prospect per domain (unique index); the domain is checked before any page is read.
