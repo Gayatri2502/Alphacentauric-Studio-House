@@ -2,7 +2,7 @@
   "name": "alphacentauric-agents",
   "private": true,
   "version": "1.0.0",
-  "description": "Growth and Operations agents for Alphacentauric Studio, plus the bridge to Mimi (CMO). Zero dependencies, runs on Node 22+.",
+  "description": "Momo (Growth) and Toto (Operations) agents for Alphacentauric Studio, plus the bridge to Mimi (CMO). Zero dependencies, runs on Node 22+.",
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {

@@ -2,6 +2,7 @@ import React, { useState, useMemo, useRef } from "react";
 import { toast } from "../lib/notify.js";
 import { Plus, Trash2, Pencil, Check, Search, FileDown, Repeat, Printer } from "lucide-react";
 import { Card, Modal, StatusPill, ExportMenu, EmptyState } from "./ui.jsx";
+import { AgentTag } from "./Agents.jsx";
 import {
   uid, todayStr, fmtMoney, fmtDate, CURRENCIES, PAYMENT_METHODS, PAYMENT_TERMS,
   RECURRING_INTERVALS, invoiceTotal, invoiceSubtotal, invoicePaid, invoiceBalance, effectiveStatus,
@@ -271,6 +272,7 @@ export default function Invoices({ data, currency, saveInvoice, deleteInvoice, s
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 <span className="mono" style={{ fontSize: 15, fontWeight: 700 }}>{fmtMoney(invoiceTotal(inv), inv.currency)}</span>
                 <StatusPill status={effectiveStatus(inv, payments)} label={effectiveStatus(inv, payments)} />
+                {effectiveStatus(inv, payments) === "overdue" && <AgentTag agent="ops" task="flags this overdue invoice in the daily check" />}
                 <button onClick={() => setPreviewId(inv.id)} className="btn btn-ghost btn-icon" aria-label="Preview & export PDF"><FileDown size={14} /></button>
                 <button onClick={() => setModal({ data: inv })} className="btn btn-ghost btn-icon" aria-label="Edit invoice"><Pencil size={14} /></button>
                 <button onClick={() => deleteInvoice(inv.id)} className="btn btn-ghost btn-icon" aria-label="Delete invoice"><Trash2 size={14} color="var(--danger)" /></button>

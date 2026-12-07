@@ -1,14 +1,18 @@
-# Alphacentauric agent team (Growth + Operations, with Mimi as CMO)
+# Alphacentauric agent team: Momo, Mimi and Toto
 
 Three agents work as a small management team. **They never send an email to a client or
 post anything publicly.** Anything outward-facing becomes a draft in the `approvals` table,
 and you approve and send it yourself from **HQ** (`alphacentauric.com/hq`).
+Who does what, KPIs, permissions and the hand-off protocol: **[TEAM.md](TEAM.md)**.
 
 | Agent | Where it runs | What it does | What it can't do |
 |---|---|---|---|
-| **Mimi** (CMO) | n8n in `mimi-social/` (unchanged) | Social posts, DM replies (as before) | Publish without your approval in her review page |
-| **Growth** | `agents/` on your Mac | Scores website enquiries, finds prospect companies with web search, drafts intro emails (max 5/day), suggests 1 post idea a week to Mimi | Send emails, use LinkedIn, collect personal addresses |
-| **Operations** | `agents/` on your Mac | Daily alerts (overdue invoices, stale drafts, unanswered hot leads), Monday report | Email clients (the tracker's client journey already does reminders) |
+| **Mimi**, CMO (`mimi`) | n8n in `mimi-social/` (unchanged) | Social posts, DM replies (as before) | Publish without your approval in her review page |
+| **Momo**, Head of Growth (`growth`) | `agents/` on your Mac | Scores website enquiries, finds prospect companies with web search, drafts intro emails (max 5/day), suggests 1 post idea a week to Mimi, hands hot leads to Toto | Send emails, use LinkedIn, collect personal addresses |
+| **Toto**, Head of Operations (`ops`) | `agents/` on your Mac | Daily alerts (overdue invoices, stale drafts, unanswered hot leads), Monday report with each agent's KPI scorecard | Email clients (the tracker's client journey already does reminders) |
+
+"Training" = persona prompt + notes you teach in HQ + hard rules in code + weekly KPIs. No model
+fine-tuning; see TEAM.md for why.
 
 They talk to each other through the `agent_tasks` table (a task queue), log what they do in
 `agent_events`, and keep notes in `agent_memory`. All tables are in the Supabase project
@@ -20,13 +24,13 @@ They talk to each other through the `agent_tasks` table (a task queue), log what
 | When | Job |
 |---|---|
 | every 2 min | process tasks agents sent each other |
-| every 15 min | Growth scores new website enquiries |
+| every 15 min | Momo scores new website enquiries |
 | every 30 min | read Mimi: posts waiting for review, failed posts, DMs that need you |
-| daily 09:00 | Operations daily check |
-| daily 10:30 | Growth prospect search (3 searches) |
-| daily 11:00 | Growth drafts intro emails (up to 5) |
-| Wednesday 10:00 | Growth suggests a post idea to Mimi |
-| Monday 08:30 | Operations weekly report (saved in HQ, optional email to you) |
+| daily 09:00 | Toto: daily check |
+| daily 10:30 | Momo: prospect search (3 searches) |
+| daily 11:00 | Momo: drafts intro emails (up to 5) |
+| Wednesday 10:00 | Momo suggests a post idea to Mimi |
+| Monday 08:30 | Toto: weekly report and team scorecard (saved in HQ, optional email to you) |
 
 A Mac that was asleep at the time runs the job when it wakes, the same day.
 
@@ -57,16 +61,16 @@ and you approve every email, so a bad draft costs you a click, not a client.
    - `SUPABASE_SECRET_KEY`: Supabase > Project Settings > API keys > secret key. Not the anon key.
    - `OLLAMA_API_KEY`: for lead search.
    - `SENDER_NAME` and `SENDER_POSTAL_ADDRESS`: **required by US law in every commercial
-     email**. Until it is set, Growth does not draft outreach. A PO box or registered office is fine.
+     email**. Until it is set, Momo does not draft outreach. A PO box or registered office is fine.
    - `MIMI_GATEWAY_KEY`: the same value as `MIMI_GATEWAY_KEY` in `mimi-social/.env`.
    - Optional `MIMI_INBOX_DIR`: absolute path of `mimi-social/media/inbox` for weekly post ideas.
    - Optional tracker access, below. Optional weekly email via Resend.
-3. `node src/run.mjs check`: tests every connection and changes nothing.
+3. `node src/run.mjs check`: tests every connection and changes nothing. `node src/run.mjs team` prints who does what.
 4. Try single jobs: `node src/run.mjs once growth.qualify`, `node src/run.mjs once ops.weekly`.
 5. Run it all the time with `launchd/com.alphacentauric.agents.plist` (steps inside the file),
    or just `npm start` in a terminal.
 
-### Optional: let Operations read the tracker (read-only)
+### Optional: let Toto (Operations) read the tracker (read-only)
 
 Google Cloud console > project `alphacentauric-tracker-2026` > IAM > Service accounts > create one
 with **only** the role *Cloud Datastore Viewer*, create a JSON key, save it outside the repo,
@@ -95,7 +99,7 @@ how many client-journey emails were sent. It can't change anything with that rol
 src/run.mjs         entry point and scheduler loop        src/schedule.mjs  job times
 src/growth.mjs      Growth agent                          src/ops.mjs       Operations agent
 src/mimi.mjs        bridge to Mimi's gateway API          src/tracker.mjs   read-only tracker access
-src/core.mjs        events, runs, approvals, memory, task queue
+src/team.mjs        personas, KPIs, hand-offs, persona prompt   src/core.mjs  events, runs, approvals, memory, task queue
 src/compliance.mjs  outreach rules                        src/clients.mjs   HTTP clients
 test/               `npm test` (no network needed)
 ```

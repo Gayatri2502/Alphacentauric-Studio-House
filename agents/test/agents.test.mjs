@@ -11,6 +11,7 @@ import { parseJsonObject, stripThinking, chatModel } from '../src/clients.mjs';
 import {
   domainOf, isBlockedDomain, roleEmailsFor, isSuppressed, outreachFooter, canDraftOutreach, lintOutreach,
 } from '../src/compliance.mjs';
+import { HANDOFFS, personaPrompt, scorecard, scorecardMarkdown, withPersona } from '../src/team.mjs';
 import { fakeDb, fakeLlm, fakeWeb } from './fakes.mjs';
 
 const quiet = { log() {}, warn() {}, error() {} };
@@ -200,4 +201,96 @@ test('schedule: interval and daily slots', () => {
   assert.equal(isDue({ at: '08:30', days: [1] }, null, at('2026-12-08T09:00:00')), false); // Tuesday
   assert.equal(isDue({ at: '08:30', days: [1] }, null, at('2026-12-07T09:00:00')), true); // Monday
   assert.equal(isoWeek(new Date('2026-12-07T12:00:00')), '2026-W50');
+});
+
+test('team: persona and taught notes go in front of every AI call', async () => {
+  const seen = [];
+  const base = {
+    model: 'm', calls: 0,
+    async complete(messages) { seen.push(messages[0].content); return 'ok'; },
+    async json(system) { seen.push(system); return { ok: true }; },
+  };
+  let loads = 0;
+  const llm = withPersona(base, 'growth', async () => { loads += 1; return ['Prefer dental groups with 3+ clinics']; });
+  await llm.json('Score this lead.', 'u', null);
+  await llm.complete([{ role: 'system', content: 'Summarise.' }, { role: 'user', content: 'x' }]);
+  await llm.complete([{ role: 'user', content: 'no system' }]);
+  assert.match(seen[0], /^You are Momo, Head of Growth/);
+  assert.match(seen[0], /Prefer dental groups with 3\+ clinics/);
+  assert.match(seen[0], /Score this lead\.$/);
+  assert.match(seen[1], /Momo[\s\S]*Summarise\.$/);
+  assert.match(seen[2], /^You are Momo/);
+  assert.equal(loads, 1); // playbook cached between calls
+  assert.match(personaPrompt('ops'), /You are Toto, Head of Operations/);
+  assert.doesNotMatch(personaPrompt('ops'), /Notes the owner taught you/);
+  // Every hand-off kind has a handler on the receiving side.
+  const db = fakeDb();
+  const c = core(db);
+  const receivers = {
+    growth: growthAgent({ db, c, llm: fakeLlm({}), web: { enabled: false }, cfg, log: quiet }).handlers,
+    ops: opsAgent({ db, c, llm: fakeLlm({}), tracker: { enabled: false }, mimi: { enabled: false }, cfg, log: quiet }).handlers,
+    mimi: mimiBridge({ c, mimi: { enabled: false }, cfg, log: quiet }).handlers,
+  };
+  for (const h of HANDOFFS) assert.equal(typeof receivers[h.to][h.kind], 'function', `${h.to} handles ${h.kind}`);
+});
+
+test('hand-off: a hot lead makes Momo ask Toto to check it in 24 hours', async () => {
+  const id = '11111111-2222-4333-8444-555555555555';
+  const db = fakeDb({ enquiries: [{ id, created_at: new Date().toISOString(), company: 'Acme', country: 'US', service: 'ai-agents', budget: '8k+', timeline: 'asap', message: 'Need it', status: 'new' }] });
+  const c = core(db);
+  const g = growthAgent({ db, c, llm: fakeLlm({ 'Score how good': () => ({ fit_score: 90, priority: 'hot', summary: 'Ready to buy' }) }), web: { enabled: false }, cfg, log: quiet });
+  await g.qualifyEnquiries();
+  const [task] = db.tables.agent_tasks;
+  assert.equal(task.to_agent, 'ops');
+  assert.equal(task.kind, 'hot_lead_watch');
+  assert.ok(task.run_after > new Date(Date.now() + 23 * 3600_000).toISOString());
+  const ops = opsAgent({ db, c, llm: fakeLlm({}), tracker: { enabled: false }, mimi: { enabled: false }, cfg, log: quiet });
+  assert.equal(await drainQueue(c, 'ops', ops.handlers, { log: quiet }), 0); // not due yet
+  task.run_after = new Date(Date.now() - 1000).toISOString();
+  assert.equal(await drainQueue(c, 'ops', ops.handlers, { log: quiet }), 1);
+  assert.ok(db.tables.agent_events.some((e) => e.agent === 'ops' && e.type === 'alert' && /Acme has waited 24 hours/.test(e.summary)));
+  // Answered leads raise nothing.
+  db.tables.enquiries[0].status = 'contacted';
+  assert.deepEqual(await ops.handlers.hot_lead_watch({ payload: { enquiryId: id } }), { answered: true, status: 'contacted' });
+});
+
+test('scorecard: KPIs are scored against targets and shown in the weekly report', async () => {
+  const now = new Date().toISOString();
+  const db = fakeDb({
+    enquiries: [{ id: 'e1', created_at: now }, { id: 'e2', created_at: now }],
+    lead_scores: [{ enquiry_id: 'e1', scored_at: now, priority: 'warm' }],
+    agent_runs: [{ agent: 'ops', job: 'daily', ok: true, started_at: now }, { agent: 'growth', job: 'qualify', ok: false, started_at: now }],
+    approvals: [
+      { kind: 'outreach_email', status: 'sent', decided_at: now },
+      { kind: 'outreach_email', status: 'rejected', decided_at: now },
+    ],
+  });
+  const c = core(db);
+  const ops = opsAgent({ db, c, llm: { model: 'x', calls: 0, complete: async () => '- Momo is behind on scoring.' }, tracker: { enabled: false }, mimi: { enabled: false }, cfg, log: quiet });
+  await ops.weeklyReport();
+  const [r] = db.tables.agent_reports;
+  const kpi = (key) => r.metrics.scorecard.find((k) => k.key === key);
+  assert.equal(kpi('enquiries_scored').actual, 50);
+  assert.equal(kpi('enquiries_scored').status, 'behind');
+  assert.equal(kpi('draft_acceptance').actual, 50);
+  assert.equal(kpi('daily_checks').actual, 1);
+  assert.equal(kpi('review_backlog').status, 'n/a'); // Mimi not connected
+  assert.match(r.body_md, /Team scorecard/);
+  assert.match(r.body_md, /\*\*Momo, Head of Growth\*\*/);
+  assert.match(r.body_md, /✗ Website enquiries scored: 50% \(target ≥100%\)/);
+  const rows = scorecard({ ...r.metrics, agentRunsTotal: 100, agentRunsFailed: 2 }, cfg);
+  assert.equal(rows.find((k) => k.key === 'job_failures').status, 'on track');
+  assert.match(scorecardMarkdown(rows), /Toto, Head of Operations/);
+});
+
+test('team: the workspace HQ (src/lib/agents.js) matches the agents\' own definition', async () => {
+  const { TEAM: SHOWN, HANDOFFS: SHOWN_HANDOFFS } = await import('../../src/lib/agents.js');
+  const { TEAM, KPIS, HANDOFFS: REAL } = await import('../src/team.mjs');
+  for (const id of Object.keys(TEAM)) {
+    assert.equal(SHOWN[id].name, TEAM[id].name);
+    assert.equal(SHOWN[id].title, TEAM[id].title);
+    assert.deepEqual(SHOWN[id].kpis.map(([label]) => label), KPIS.filter((k) => k.agent === id).map((k) => k.label));
+    assert.equal(SHOWN[id].owns.length, TEAM[id].owns.length);
+  }
+  assert.deepEqual(SHOWN_HANDOFFS.map((h) => `${h.from}>${h.to}`), REAL.map((h) => `${h.from}>${h.to}`));
 });
