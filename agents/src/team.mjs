@@ -21,11 +21,13 @@ export const TEAM = {
     mission: 'Turn strangers into qualified conversations for the studio.',
     owns: [
       'Scoring every website enquiry (fit 0-100, hot/warm/cold/spam) within 15 minutes',
-      'Finding US/UK prospect companies from public web search (company inboxes only)',
+      'Finding US/UK prospect companies from public web search (company inboxes only, robots.txt respected)',
+      'Researching each prospect: problems seen on its site, services we could offer, a scored breakdown',
       'Drafting up to 5 intro emails a day for your approval, never sending them',
       'Turning DM leads from Mimi into a clear note for you',
       'Giving Mimi one post idea a week from what lead search learned',
       'Asking Toto to watch every hot lead until you reply',
+      'Up to 2 polite follow-ups per prospect, and rewriting drafts you send back with a note',
     ],
     never: [
       'Send an email or message to anyone',
@@ -66,11 +68,12 @@ export const TEAM = {
     owns: [
       'Daily 09:00 check: overdue invoices, drafts waiting over 3 days, hot leads not answered',
       'Watching hot leads Momo hands over, and alerting you if one waits 24 hours',
-      'Monday report with every agent\'s KPI scorecard',
+      'Daily report at 18:00, Monday report with every agent\'s KPI scorecard, monthly report on the 1st',
       'Job health: noticing when an agent\'s jobs fail',
+      'Onboarding a won client: duplicate check, project plan, onboarding brief for your approval',
     ],
     never: [
-      'Email clients (the tracker\'s client journey already sends reminders)',
+      'Email clients without your approval (the onboarding brief waits in HQ)',
       'Change invoices, projects or payments (read-only tracker access)',
       'Invent numbers: reports are written from data first, AI only adds the summary',
     ],
@@ -93,6 +96,7 @@ export const HANDOFFS = [
   { kind: 'dm_lead', from: 'mimi', to: 'growth', when: 'A social DM was handed to a human (usually a pricing question).', then: 'Momo logs it for you in HQ with a summary.' },
   { kind: 'post_idea', from: 'growth', to: 'mimi', when: 'Every Wednesday, from the week\'s lead search.', then: 'Mimi gets a brief in her inbox with publish: review.' },
   { kind: 'hot_lead_watch', from: 'growth', to: 'ops', when: 'Momo scores a website enquiry as hot.', then: 'After 24 hours Toto checks it; if it is still "new", Toto raises an alert in HQ.' },
+  { kind: 'onboard_client', from: 'growth', to: 'ops', when: 'You mark a prospect "won" in HQ.', then: 'Toto checks the workspace for duplicates, plans the project and queues the onboarding brief for your approval.' },
 ];
 
 // KPIs: what each agent is responsible for, scored weekly by Toto from real data.

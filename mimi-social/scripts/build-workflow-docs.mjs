@@ -26,9 +26,11 @@ const DESCRIBE = {
 
   // 1 Trend Radar
   'Every day 07:00': 'Starts the research once a day, in the time zone set by `GENERIC_TIMEZONE`.',
-  'Build research request': 'Builds the Claude request: niches and audience from the config, the `web_search` tool (up to 8 searches), and the exact JSON shape the brief must have.',
-  'Claude: research trends': 'Calls the Claude Messages API. Claude searches the web and writes the trend brief.',
-  'Extract trend brief': 'Pulls the JSON brief out of Claude\'s answer and collects the URLs it searched. If the JSON is broken it keeps the raw text, so nothing is lost.',
+  'Build search queries': 'Turns the niches in the config into a few web searches (up to `llm.maxSearches`).',
+  'Ollama web search': 'Calls Ollama\'s web search API once per query (free tier, needs the Ollama Web Search Key). A failed search is skipped, not fatal.',
+  'Build research request': 'Collects the search results and builds the request for the local Ollama model: niches, audience, the results as evidence, and the JSON shape the brief must have.',
+  'Ollama: write trend brief': 'Calls the local Ollama model on the Mac. It writes the trend brief only from the search results.',
+  'Extract trend brief': 'Reads the JSON brief from the model\'s answer and attaches the source URLs. If the JSON is broken it keeps the raw text, so nothing is lost.',
   'Save trend brief': 'Stores the brief in the gateway (`.mimi/trends.json`) for the Draft Writer to read.',
   'Research failed': 'Stops the run with a readable error, so it shows as failed in n8n\'s Executions list.',
 
@@ -37,13 +39,13 @@ const DESCRIBE = {
   'List new posts': 'Asks the gateway for post folders in `media/inbox` with status `new`.',
   'Claim post': 'Moves the post from `new` to `drafting` in one atomic step. If another run already took it, the gateway refuses and the item goes to the error output, so a post is never drafted twice.',
   'Already taken by another run': 'Does nothing, on purpose: the post is already being handled.',
-  'Get images for vision': 'Gets up to 3 photos of the post as base64 image blocks, so Claude can see them.',
+  'Get images for vision': 'Gets up to 3 photos of the post as base64, so a vision model (if `llm.visionModel` is set) can see them.',
   'Get latest trends': 'Reads the latest brief saved by the Trend Radar.',
-  'Build caption prompt': 'Builds the Claude request: brand voice, rules per platform (hook, length, hashtag limits), the `brief.md` text, the photos and the trend brief. Forces the answer into a JSON schema.',
-  'Claude: write drafts': 'Calls Claude. Structured output guarantees valid JSON with one draft per platform.',
-  'Parse drafts': 'Reads the JSON drafts from Claude\'s answer.',
+  'Build caption prompt': 'Builds the Ollama request: brand voice, rules per platform (hook, length, hashtag limits), the `brief.md` text, the photos (vision model only) and the trend brief. Forces the answer into a JSON schema.',
+  'Ollama: write drafts': 'Calls the local Ollama model. The JSON schema in `format` keeps the answer to one draft per platform.',
+  'Parse drafts': 'Reads the JSON drafts from the model\'s answer.',
   'Save drafts': 'Saves the drafts. The post becomes `drafted` (waits for you on the review page), or `approved` if the brief says `publish: auto`.',
-  'Mark post failed': 'If Claude fails, marks the post `failed` with the error, so you see it on the review page.',
+  'Mark post failed': 'If Ollama fails (for example it is not running), marks the post `failed` with the error, so you see it on the review page.',
 
   // 3 Publisher
   'Every 5 minutes': 'Checks for approved posts every 5 minutes.',
@@ -91,12 +93,12 @@ const DESCRIBE = {
   'May Mimi reply?': 'Asks the gateway: is this person handed to a human, over 5 replies today, first contact, and may we invite them to follow (once per 30 days)?',
   'Reply allowed?': 'Continues only when the gateway allows a reply.',
   'Skip: limit reached or human handling': 'Does nothing, on purpose: a human is handling this person, or the daily limit is reached.',
-  'Build reply prompt': 'Builds the Claude request with the rules: introduce itself as an AI on first contact, invite to follow only if allowed, never quote prices, hand off to a human when unsure.',
-  'Claude: write reply': 'Calls Claude. Structured output returns the reply, `handoff` (yes/no) and whether it invited a follow.',
-  'Parse reply': 'Reads Claude\'s answer and trims the reply to Instagram\'s 1000-byte limit.',
+  'Build reply prompt': 'Builds the Ollama request with the rules: introduce itself as an AI on first contact, invite to follow only if allowed, never quote prices, hand off to a human when unsure.',
+  'Ollama: write reply': 'Calls the local Ollama model. The JSON schema returns the reply, `handoff` (yes/no) and whether it invited them to follow.',
+  'Parse reply': 'Reads the model\'s answer and trims the reply to Instagram\'s 1000-byte limit.',
   'Send reply': 'Sends the reply through the Page\'s Send API (`messaging_type: RESPONSE`, inside Meta\'s 24-hour window).',
   'Log conversation': 'Records the reply, follow invite and handoff, which drive the limits in "May Mimi reply?".',
-  'Claude failed': 'Stops the run with a readable error.',
+  'Ollama failed': 'Stops the run with a readable error.',
 };
 
 // Labels for the outputs of Switch nodes.
@@ -179,7 +181,7 @@ function cls(n) {
   if (/Trigger$|webhook$/.test(n.type)) return 'trigger';
   if (n.type.endsWith('.httpRequest')) {
     const u = n.parameters.url ?? '';
-    if (u.includes('endpoints.anthropic')) return 'claude';
+    if (u.includes('endpoints.ollama')) return 'ai';
     if (u.includes('gateway:8080') || u.includes('fileUrl')) return 'gateway';
     return 'platform';
   }
@@ -206,7 +208,7 @@ function mermaid(wf) {
   lines.push(
     '  classDef trigger fill:#e8f5e9,stroke:#2e7d32,color:#1b1b1b',
     '  classDef gateway fill:#e3f2fd,stroke:#1565c0,color:#1b1b1b',
-    '  classDef claude fill:#fff3e0,stroke:#e65100,color:#1b1b1b',
+    '  classDef ai fill:#fff3e0,stroke:#e65100,color:#1b1b1b',
     '  classDef platform fill:#f3e5f5,stroke:#6a1b9a,color:#1b1b1b',
     '  classDef logic fill:#f5f5f5,stroke:#616161,color:#1b1b1b',
   );
@@ -228,7 +230,7 @@ for (const [file, page] of PAGES) {
   const block = [
     BEGIN,
     '',
-    `**${count} nodes.** Colours: green = trigger, blue = Mimi Gateway, orange = Claude API, purple = social platform API, grey = logic. Dotted arrows are error outputs.`,
+    `**${count} nodes.** Colours: green = trigger, blue = Mimi Gateway, orange = AI model (local Ollama), purple = social platform API, grey = logic. Dotted arrows are error outputs.`,
     '',
     '```mermaid',
     mermaid(wf),

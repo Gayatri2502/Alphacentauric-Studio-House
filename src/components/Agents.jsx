@@ -1,6 +1,6 @@
 import React from "react";
-import { ArrowRight, ArrowUpRight, Ban, CalendarClock, CheckCircle2, Target } from "lucide-react";
-import { DUTIES, HANDOFFS, LIVE_HQ_URL, ORDER, TEAM } from "../lib/agents.js";
+import { ArrowRight, Ban, CalendarClock, CheckCircle2, Target } from "lucide-react";
+import { DUTIES, HANDOFFS, ORDER, TEAM } from "../lib/agents.js";
 
 /** Round avatar of one agent. The picture is shown as it is; only the frame crops it. */
 export function AgentAvatar({ agent, size = 28, title }) {
@@ -51,21 +51,10 @@ export function AgentDuties({ section, onOpenHq }) {
   );
 }
 
-/** The HQ section: the team, what each agent owns, its KPIs, schedule and hand-offs. */
-export default function AgentHQ() {
+/** The team charter (HQ "Team" tab): what each agent owns, its KPIs, schedule and hand-offs. */
+export function TeamCharter() {
   return (
     <div className="agent-hq">
-      <header className="page-heading">
-        <div>
-          <p className="eyebrow">ALPHACENTAURIC STUDIO · HQ</p>
-          <h1>Agent team</h1>
-          <p>Three AI agents prepare, watch and report. You decide and you send: they never email a client or post without your approval.</p>
-        </div>
-        <a className="btn btn-primary" href={LIVE_HQ_URL} target="_blank" rel="noreferrer">
-          Drafts waiting for you <ArrowUpRight size={15} />
-        </a>
-      </header>
-
       <div className="agent-grid">
         {ORDER.map((id) => {
           const a = TEAM[id];
@@ -137,7 +126,7 @@ export default function AgentHQ() {
       </section>
 
       <p className="doc-foot">
-        "Training" means each agent's persona and rules are put in front of every AI request, plus notes you teach it in the live HQ.
+        "Training" means each agent's persona and rules are put in front of every AI request, plus playbook notes saved in its memory.
         The safety rules (no sending, opt-outs, daily limits) are enforced in code, so a note can't switch them off.
       </p>
     </div>

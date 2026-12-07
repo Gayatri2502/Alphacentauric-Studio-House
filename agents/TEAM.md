@@ -23,9 +23,10 @@ Each agent is "trained" in four practical ways instead:
 1. **Persona and role prompt**: who it is, its mission, its voice and the team rules are put in
    front of every AI call it makes (`personaPrompt` in `src/team.mjs`). Mimi's persona lives in
    her n8n prompts (`mimi-social/config/mimi.config.json`, `brand.voice`).
-2. **Playbook you teach**: in HQ, "Teach Momo / Toto" saves up to 10 short notes, for example
+2. **Playbook notes**: up to 10 short notes per agent in `agent_memory` (key `playbook`), for example
    "Skip companies with fewer than 3 locations". The agent reads them before its next job
-   (within 10 minutes). Delete a note in HQ to untrain it.
+   (within 10 minutes). For now they are edited in Supabase (or ask Claude); "Request changes" notes in
+   HQ teach a single draft.
 3. **Hard rules in code**: no sending, no LinkedIn, opt-out list, legal footer, daily limits.
    These are enforced by `src/compliance.mjs` and by the approvals table, so neither a prompt nor
    a playbook note can switch them off.
@@ -98,7 +99,8 @@ projects or payments (read-only); invents numbers (facts are written by code, AI
 | Read website enquiries, leads DB | ✓ | – | ✓ | ✓ |
 | Web search and read company sites | ✓ | ✓ (trend radar) | – | ✓ |
 | Read the tracker (invoices, projects) | – | – | ✓ read-only, optional | ✓ |
-| Write drafts to HQ approvals | ✓ | – | – | – |
+| Write drafts to HQ approvals | ✓ (emails, follow-ups) | – | ✓ (onboarding brief) | – |
+| Approve and send from HQ | ✗ | ✗ | ✗ | ✓ |
 | Draft social posts | – | ✓ (review page) | – | ✓ |
 | **Send an email, post, or DM a stranger** | ✗ | ✗ (DM replies only to people who wrote first) | ✗ | ✓ |
 | **Publish a post** | ✗ | only after your approval | ✗ | ✓ |
@@ -117,9 +119,12 @@ marked `failed` after 5 tries, which shows up in Toto's job-health numbers.
 | Mimi → Momo | `dm_lead` | A social DM was handed to a human (usually a pricing question) | Momo logs a summary for you in HQ |
 | Momo → Mimi | `post_idea` | Every Wednesday, from the week's lead search | A brief lands in Mimi's inbox with `publish: review` |
 | Momo → Toto | `hot_lead_watch` | Momo scores a website enquiry as hot | 24 hours later Toto checks it; if still "new", Toto raises an alert in HQ |
+| Momo → Toto | `onboard_client` | You mark a prospect "won" in HQ (Momo's lead becomes Toto's client) | Toto checks the workspace for duplicates (read-only), writes a project plan to `agent_memory`, queues the onboarding brief; the task waits as `awaiting_approval` until you decide |
 
-**Escalation to you** always goes one of two ways: a draft in HQ "Waiting for you", or an alert in
-HQ "Team activity" (Toto's daily check and the Monday report collect them).
+Task states: `queued` (pending) → `running` (claimed) → `awaiting_approval` (only if you must decide) → `done` or `failed`.
+
+**Escalation to you** always goes one of two ways: a draft in HQ "Approvals", or an alert in the
+HQ live feed (Toto's daily check and reports collect them).
 
 ## Schedule (your Mac's time zone)
 

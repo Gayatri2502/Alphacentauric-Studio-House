@@ -8,7 +8,7 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "parameters": {
-        "content": "## Mimi · Draft Writer\nEvery 10 minutes: finds folders in media/inbox with a brief.md that Mimi has not seen, looks at the photos, reads the latest trend brief, and writes platform-specific captions, hashtags and keywords.\n\nDrafts wait for your approval at http://localhost:8080 unless the brief says `publish: auto`.",
+        "content": "## Mimi · Draft Writer\nEvery 10 minutes: finds folders in media/inbox with a brief.md that Mimi has not seen, reads the latest trend brief, and writes platform-specific captions, hashtags and keywords with the local Ollama model. Photos are shown to the model only if `llm.visionModel` is set (e.g. qwen2.5vl:7b).\n\nDrafts wait for your approval at http://localhost:8080 unless the brief says `publish: auto`.",
         "width": 520,
         "height": 240
       },
@@ -202,7 +202,7 @@
       "typeVersion": 2,
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "const cfg = $('Load config').first().json;\nconst post = $('One item per post').item.json;\nconst vision = $('Get images for vision').item.json;\nconst trends = $json;\nconst brand = cfg.brand ?? {};\nconst system = [\n  'You are Mimi, the AI Chief Marketing Officer of ' + (brand.name ?? 'Alphacentauric') + '.',\n  'About the company: ' + (brand.about ?? ''),\n  'Audience: ' + (brand.audience ?? ''),\n  'Voice: ' + (brand.voice ?? ''),\n  '',\n  'Write native content for each platform, not one caption copied six times:',\n  '- instagram.caption: hook in the first line (it is cut after ~125 characters), short paragraphs, one clear call to action. Put NO hashtags in the caption. instagram.hashtags: at most 5 (Instagram allows only 5), mix 2 niche + 2 mid-size + 1 branded. alt_text: describe the image for screen readers.',\n  '- threads.text: under 450 characters, conversational, ends with a question that invites replies. 0-1 hashtag.',\n  '- x.text: under 250 characters, punchy, no links, 0-2 hashtags.',\n  '- linkedin.commentary: professional, insight-first, short lines with blank lines between, 3 hashtags max at the end, under 1300 characters.',\n  '- facebook.message: friendly, 1-3 short paragraphs, can include the link if one is given.',\n  '- youtube.title: under 90 characters, searchable keywords first. description: 2-4 sentences plus keywords. tags: 5-12 search phrases.',\n  'Use the trend brief only where it genuinely fits this post. Never invent facts, prices, results, client names or statistics that are not in the brief or the images.',\n  'For platforms not in the target list, return empty strings and empty arrays.',\n  brand.extraRules ? 'Extra rules: ' + brand.extraRules : ''\n].join('\\n');\n\nconst b = post.brief;\nconst userText = [\n  'Target platforms: ' + post.plan.ok.join(', '),\n  'Instagram format: ' + b.instagramFormat + '; YouTube format: ' + b.youtubeFormat,\n  'Niche: ' + (b.niche || (brand.niches ?? []).join(', ')),\n  b.link ? 'Link: ' + b.link : 'No link provided.',\n  'Media files: ' + post.media.map(m => m.name + ' (' + m.kind + ')').join(', '),\n  vision.videos.length ? 'Videos are not shown to you; rely on the brief for what they contain.' : '',\n  '',\n  'POST BRIEF FROM THE TEAM:',\n  b.context || '(empty)',\n  '',\n  'LATEST TREND BRIEF (' + (trends.savedAt ?? 'none yet') + '):',\n  JSON.stringify({ summary: trends.summary, keywords: trends.keywords, hashtags: trends.hashtags, formats: trends.formats, avoid: trends.avoid }).slice(0, 6000)\n].join('\\n');\n\nreturn { json: {\n  model: cfg.llm?.model ?? 'claude-opus-5-5',\n  max_tokens: 8000,\n  output_config: { effort: cfg.llm?.draftEffort ?? 'medium', format: { type: 'json_schema', schema: {\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"strategy_note\",\"keywords\",\"instagram\",\"facebook\",\"threads\",\"linkedin\",\"youtube\",\"x\"],\"properties\":{\"strategy_note\":{\"type\":\"string\",\"description\":\"Two sentences: which trend/angle you used and why\"},\"keywords\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"instagram\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"caption\",\"hashtags\",\"alt_text\"],\"properties\":{\"caption\":{\"type\":\"string\"},\"hashtags\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"alt_text\":{\"type\":\"string\"}}},\"facebook\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}},\"threads\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"text\"],\"properties\":{\"text\":{\"type\":\"string\"}}},\"linkedin\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"commentary\"],\"properties\":{\"commentary\":{\"type\":\"string\"}}},\"youtube\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"title\",\"description\",\"tags\"],\"properties\":{\"title\":{\"type\":\"string\"},\"description\":{\"type\":\"string\"},\"tags\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}},\"x\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"text\"],\"properties\":{\"text\":{\"type\":\"string\"}}}}} } },\n  system,\n  messages: [{ role: 'user', content: [ ...vision.blocks, { type: 'text', text: userText } ] }]\n}};"
+        "jsCode": "const cfg = $('Load config').first().json;\nconst post = $('One item per post').item.json;\nconst vision = $('Get images for vision').item.json;\nconst trends = $json;\nconst brand = cfg.brand ?? {};\nconst system = [\n  'You are Mimi, the AI Chief Marketing Officer of ' + (brand.name ?? 'Alphacentauric') + '.',\n  'About the company: ' + (brand.about ?? ''),\n  'Audience: ' + (brand.audience ?? ''),\n  'Voice: ' + (brand.voice ?? ''),\n  '',\n  'Write native content for each platform, not one caption copied six times:',\n  '- instagram.caption: hook in the first line (it is cut after ~125 characters), short paragraphs, one clear call to action. Put NO hashtags in the caption. instagram.hashtags: at most 5 (Instagram allows only 5), mix 2 niche + 2 mid-size + 1 branded. alt_text: describe the image for screen readers.',\n  '- threads.text: under 450 characters, conversational, ends with a question that invites replies. 0-1 hashtag.',\n  '- x.text: under 250 characters, punchy, no links, 0-2 hashtags.',\n  '- linkedin.commentary: professional, insight-first, short lines with blank lines between, 3 hashtags max at the end, under 1300 characters.',\n  '- facebook.message: friendly, 1-3 short paragraphs, can include the link if one is given.',\n  '- youtube.title: under 90 characters, searchable keywords first. description: 2-4 sentences plus keywords. tags: 5-12 search phrases.',\n  'Use the trend brief only where it genuinely fits this post. Never invent facts, prices, results, client names or statistics that are not in the brief or the images.',\n  'For platforms not in the target list, return empty strings and empty arrays.',\n  brand.extraRules ? 'Extra rules: ' + brand.extraRules : ''\n].join('\\n');\n\nconst b = post.brief;\nconst userText = [\n  'Target platforms: ' + post.plan.ok.join(', '),\n  'Instagram format: ' + b.instagramFormat + '; YouTube format: ' + b.youtubeFormat,\n  'Niche: ' + (b.niche || (brand.niches ?? []).join(', ')),\n  b.link ? 'Link: ' + b.link : 'No link provided.',\n  'Media files: ' + post.media.map(m => m.name + ' (' + m.kind + ')').join(', '),\n  vision.videos.length ? 'Videos are not shown to you; rely on the brief for what they contain.' : '',\n  '',\n  'POST BRIEF FROM THE TEAM:',\n  b.context || '(empty)',\n  '',\n  'LATEST TREND BRIEF (' + (trends.savedAt ?? 'none yet') + '):',\n  JSON.stringify({ summary: trends.summary, keywords: trends.keywords, hashtags: trends.hashtags, formats: trends.formats, avoid: trends.avoid }).slice(0, 6000)\n].join('\\n');\n\n// Ollama takes images as plain base64 strings, and only vision models can read them.\nconst visionModel = cfg.llm?.visionModel || '';\nconst images = visionModel ? (vision.blocks ?? []).filter(x => x.type === 'image' && x.source?.data).map(x => x.source.data) : [];\nconst note = images.length ? '' : (vision.blocks?.length ? '\\nPhotos are attached to the post but not shown to you; rely on the brief.' : '');\nreturn { json: {\n  model: visionModel || cfg.llm?.model || cfg.llm?.model || 'qwen2.5:14b',\n  stream: false,\n  options: { temperature: 0.6, num_ctx: 16384 },\n  format: {\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"strategy_note\",\"keywords\",\"instagram\",\"facebook\",\"threads\",\"linkedin\",\"youtube\",\"x\"],\"properties\":{\"strategy_note\":{\"type\":\"string\",\"description\":\"Two sentences: which trend/angle you used and why\"},\"keywords\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"instagram\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"caption\",\"hashtags\",\"alt_text\"],\"properties\":{\"caption\":{\"type\":\"string\"},\"hashtags\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"alt_text\":{\"type\":\"string\"}}},\"facebook\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}},\"threads\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"text\"],\"properties\":{\"text\":{\"type\":\"string\"}}},\"linkedin\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"commentary\"],\"properties\":{\"commentary\":{\"type\":\"string\"}}},\"youtube\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"title\",\"description\",\"tags\"],\"properties\":{\"title\":{\"type\":\"string\"},\"description\":{\"type\":\"string\"},\"tags\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}},\"x\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"text\"],\"properties\":{\"text\":{\"type\":\"string\"}}}}},\n  messages: [{ role: 'system', content: system }, { role: 'user', content: userText + note, ...(images.length ? { images } : {}) }]\n}};"
       },
       "id": "mimiDraftWriter1-9",
       "position": [
@@ -211,39 +211,22 @@
       ]
     },
     {
-      "name": "Claude: write drafts",
+      "name": "Ollama: write drafts",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "parameters": {
         "method": "POST",
-        "url": "={{ $('Load config').first().json.endpoints.anthropic }}/v1/messages",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "anthropic-version",
-              "value": "2023-06-01"
-            }
-          ]
-        },
+        "url": "={{ $('Load config').first().json.endpoints.ollama }}/api/chat",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json) }}",
         "options": {
-          "timeout": 300000
+          "timeout": 600000
         }
       },
       "retryOnFail": false,
       "maxTries": 3,
       "waitBetweenTries": 3000,
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "mimiAnthropic001",
-          "name": "Anthropic API Key"
-        }
-      },
       "onError": "continueErrorOutput",
       "id": "mimiDraftWriter1-10",
       "position": [
@@ -257,7 +240,7 @@
       "typeVersion": 2,
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "function claudeText(resp) {\n  if (!resp || !Array.isArray(resp.content)) throw new Error('Unexpected Claude response: ' + JSON.stringify(resp).slice(0, 500));\n  if (resp.stop_reason === 'refusal') throw new Error('Claude declined this request');\n  return resp.content.filter(b => b.type === 'text').map(b => b.text).join('\\n').trim();\n}\nconst drafts = JSON.parse(claudeText($json));\nreturn { json: { id: $('One item per post').item.json.id, drafts } };"
+        "jsCode": "function ollamaText(resp) {\n  if (!resp || !resp.message || typeof resp.message.content !== 'string') throw new Error('Unexpected Ollama response: ' + JSON.stringify(resp).slice(0, 500));\n  return resp.message.content.replace(/<think>[\\s\\S]*?<\\/think>/g, '').trim();\n}\nfunction ollamaJson(resp) {\n  const t = ollamaText(resp).replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '');\n  try { return JSON.parse(t); } catch (e) {\n    const a = t.indexOf('{'), b = t.lastIndexOf('}');\n    if (a >= 0 && b > a) return JSON.parse(t.slice(a, b + 1));\n    throw new Error('Ollama reply was not JSON: ' + t.slice(0, 300));\n  }\n}\nconst drafts = ollamaJson($json);\nreturn { json: { id: $('One item per post').item.json.id, drafts } };"
       },
       "id": "mimiDraftWriter1-11",
       "position": [
@@ -318,7 +301,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ to: 'failed', note: 'Claude error: ' + JSON.stringify($json.error ?? $json).slice(0, 500) }) }}",
+        "jsonBody": "={{ JSON.stringify({ to: 'failed', note: 'Ollama error (is it running on the Mac?): ' + JSON.stringify($json.error ?? $json).slice(0, 500) }) }}",
         "options": {
           "timeout": 60000
         }
@@ -439,14 +422,14 @@
       "main": [
         [
           {
-            "node": "Claude: write drafts",
+            "node": "Ollama: write drafts",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Claude: write drafts": {
+    "Ollama: write drafts": {
       "main": [
         [
           {

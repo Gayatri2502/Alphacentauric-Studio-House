@@ -70,6 +70,28 @@ export function core(db) {
         result: result ?? null, error: error ? String(error).slice(0, 2000) : null,
       });
     },
+    // The handler produced something you must approve; the task waits for that decision.
+    async parkTask(id, approvalId, result) {
+      await db.update('agent_tasks', { id: `eq.${id}` }, { status: 'awaiting_approval', approval_id: approvalId, result: result ?? null });
+    },
+    // Closes tasks whose approval was decided in HQ (sent = done; rejected/failed/expired = failed).
+    async settleAwaiting() {
+      const waiting = await db.select('agent_tasks', { select: 'id,to_agent,kind,approval_id', status: 'eq.awaiting_approval', limit: '100' });
+      let settled = 0;
+      for (const t of waiting ?? []) {
+        if (!t.approval_id) continue;
+        const [a] = await db.select('approvals', { select: 'id,status,title', id: `eq.${t.approval_id}`, limit: '1' });
+        const status = a?.status ?? 'expired';
+        if (['pending', 'approved', 'changes_requested'].includes(status)) continue;
+        const ok = status === 'sent';
+        await db.update('agent_tasks', { id: `eq.${t.id}`, status: 'eq.awaiting_approval' }, {
+          status: ok ? 'done' : 'failed', finished_at: new Date().toISOString(), ...(ok ? {} : { error: `Approval ${status}` }),
+        });
+        await api.event(t.to_agent, ok ? 'task_done' : 'task_failed', `${t.kind}: ${ok ? 'completed after your approval' : `closed, approval ${status}`}${a?.title ? ` (${a.title})` : ''}`.slice(0, 500), { ref_table: 'agent_tasks', ref_id: t.id });
+        settled += 1;
+      }
+      return settled;
+    },
     // Failed attempts go back to the queue (with a delay) until claim_agent_task's attempt limit.
     async retryTask(task, error) {
       const delayMin = 5 * 2 ** Math.max(0, task.attempts - 1);
@@ -97,10 +119,12 @@ export async function drainQueue(c, agent, handlers, { max = 20, log = console }
     }
     try {
       const result = await handler(task);
-      await c.finishTask(task.id, { ok: true, result: result ?? null });
+      if (result?.awaitingApproval) await c.parkTask(task.id, result.awaitingApproval, result);
+      else await c.finishTask(task.id, { ok: true, result: result ?? null });
     } catch (err) {
       log.error?.(`[${agent}] task ${task.kind} failed: ${err.message}`);
       await c.retryTask(task, err.message);
+      if (task.attempts >= 5) await c.event(agent, 'task_failed', `${task.kind} failed after ${task.attempts} attempts: ${err.message}`.slice(0, 500), { ref_table: 'agent_tasks', ref_id: task.id }).catch(() => {});
     }
   }
   return done;

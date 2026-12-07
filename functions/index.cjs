@@ -129,3 +129,8 @@ Object.assign(exports, require('./journeyServer.cjs').makeJourney({
  legacyKeys: { E1: ['lead_created'], E7: ['brief_requested'] },
 }));
 
+// Agent HQ: approvals and agent activity from Supabase (secret key stays server-side).
+Object.assign(exports, require('./hqServer.cjs').makeHq({
+ db, ALPHA_UID, client, decrypt, CLIENT_ID, CLIENT_SECRET, ENCRYPTION_KEY,
+}));
+

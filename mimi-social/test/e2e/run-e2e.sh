@@ -44,7 +44,7 @@ echo "== 2 Draft Writer"
 X --id=mimiDraftWriter1 > /tmp/e2e-2.log 2>&1 || { tail -60 /tmp/e2e-2.log; fail "draft writer"; }
 [ "$(status a-carousel)" = drafted ] || fail "a-carousel should be drafted, is $(status a-carousel)"
 [ "$(status b-text-only)" = approved ] || fail "b-text-only (publish: auto) should be approved"
-api "$GW/api/posts/a-carousel" | grep -q 'image_seen=true' || fail "Claude did not receive the images"
+api "$GW/api/posts/a-carousel" | grep -q 'image_seen=true' || fail "the vision model did not receive the images"
 
 echo "== approve a-carousel like the review page does"
 api -X POST "$GW/api/posts/a-carousel/approve" >/dev/null

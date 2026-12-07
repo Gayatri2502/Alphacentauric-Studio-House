@@ -10,6 +10,7 @@ import { AGENTS_DIR, loadEnvFile, problems, readConfig } from './config.mjs';
 import { chatModel, mimiGateway, supabase, webTools } from './clients.mjs';
 import { core, drainQueue } from './core.mjs';
 import { growthAgent } from './growth.mjs';
+import { robotsChecker, searxng } from './research.mjs';
 import { opsAgent } from './ops.mjs';
 import { mimiBridge } from './mimi.mjs';
 import { trackerReader } from './tracker.mjs';
@@ -29,7 +30,8 @@ export function buildTeam(cfg, log = console) {
   const playbook = (agent) => () => c.recall(agent, 'playbook', []);
   const momoLlm = withPersona(llm, 'growth', playbook('growth'));
   const totoLlm = withPersona(llm, 'ops', playbook('ops'));
-  const growth = growthAgent({ db, c, llm: momoLlm, web, cfg, log });
+  const searx = searxng({ baseUrl: cfg.searxngUrl });
+  const growth = growthAgent({ db, c, llm: momoLlm, web, searx, robots: robotsChecker(), cfg, log });
   const ops = opsAgent({ db, c, llm: totoLlm, tracker, mimi, cfg, log });
   const bridge = mimiBridge({ c, mimi, cfg, log });
 
@@ -38,11 +40,16 @@ export function buildTeam(cfg, log = console) {
       growth: await drainQueue(c, 'growth', growth.handlers, { log }),
       mimi: await drainQueue(c, 'mimi', bridge.handlers, { log }),
       ops: await drainQueue(c, 'ops', ops.handlers, { log }),
+      settled: await c.settleAwaiting(),
     }),
     'mimi.sync': () => c.run('mimi', 'sync', null, bridge.sync),
     'growth.qualify': () => c.run('growth', 'qualify', momoLlm, growth.qualifyEnquiries),
     'growth.prospect': () => c.run('growth', 'prospect', momoLlm, growth.findProspects),
     'growth.drafts': () => c.run('growth', 'drafts', momoLlm, growth.draftOutreach),
+    'growth.revise': () => c.run('growth', 'revise', momoLlm, growth.reviseDrafts),
+    'growth.followUps': () => c.run('growth', 'follow_ups', momoLlm, growth.draftFollowUps),
+    'ops.dailyReport': () => c.run('ops', 'daily_report', totoLlm, ops.dailyReport),
+    'ops.monthly': () => c.run('ops', 'monthly', totoLlm, () => ops.monthlyReport()),
     'growth.suggestPost': () => c.run('growth', 'suggest_post', momoLlm, growth.suggestPost),
     'ops.daily': () => c.run('ops', 'daily', totoLlm, ops.dailyCheck),
     'ops.weekly': () => c.run('ops', 'weekly', totoLlm, ops.weeklyReport),

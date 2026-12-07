@@ -6,9 +6,13 @@ export const SCHEDULE = [
   { name: 'queue', every: 2 },
   { name: 'mimi.sync', every: 30 },
   { name: 'growth.qualify', every: 15 },
+  { name: 'growth.revise', every: 30 },
   { name: 'ops.daily', at: '09:00' },
   { name: 'growth.prospect', at: '10:30' },
   { name: 'growth.drafts', at: '11:00' },
+  { name: 'growth.followUps', at: '11:30' },
+  { name: 'ops.dailyReport', at: '18:00' },
+  { name: 'ops.monthly', at: '08:45' },
   { name: 'growth.suggestPost', at: '10:00', days: [3] },
   { name: 'ops.weekly', at: '08:30', days: [1] },
 ];

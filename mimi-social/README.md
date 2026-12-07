@@ -16,7 +16,7 @@ Everything runs on your computer with Docker. Nothing is published until you con
         ▼  every 10 min
  ┌───────────────────────────────────────────────────────────────┐
  │ n8n                                                           │
- │  1 Trend Radar   daily: Claude searches the web for trends    │
+ │  1 Trend Radar   daily: web search + local Ollama trend brief │
  │  2 Draft Writer  looks at your photos + trend brief, writes   │
  │                  captions / hashtags / keywords per platform  │
  │  3 Publisher     posts APPROVED drafts to each platform       │
@@ -67,13 +67,13 @@ Folders starting with `_` or `.` are ignored. Want fully automatic? Add `publish
 
 | Item | Estimate | Basis |
 |---|---|---|
-| Claude, per post (drafts for 6 platforms) | roughly $0.05 to $0.20 | `claude-opus-5-5` at $4 / $20 per million input / output tokens (from the Claude API skill's price table); about 5-10K input tokens and 2-3K output tokens per post. My estimate, not measured. |
-| Claude, daily trend research | web search adds a per-search fee that I could not verify | check the Anthropic pricing page |
+| Captions, DM replies, trend brief | $0 | Local Ollama on your Mac (default `qwen2.5:14b`; use `llama3.1:8b` on 8 GB RAM). Slower and less polished than paid models, which is why every post still waits for your review. |
+| Trend research web search | $0 on Ollama's free tier | Ollama web search API (needs a free ollama.com key; check their current limits) |
 | X API | $0.015 per post, **$0.20 per post that contains a link** | docs.x.com pricing page; you must buy credits first |
 | Meta, LinkedIn, Threads, YouTube APIs | $0 | but need app setup and review, see limits |
 | Cloudflare Tunnel | $0, but you need a domain (~$10/year) | |
 
-To cut cost: set `llm.model` to `claude-sonnet-5-5` in the config (about half the price) and `draftEffort` to `low`.
+Models: `llm.model` (captions, trend brief), `llm.dmModel` (DM replies, empty = same as model) and `llm.visionModel` (optional, e.g. `qwen2.5vl:7b`, so Mimi can look at your photos). Pull them once with `ollama pull <name>`. Ollama must be running on the Mac (`ollama serve` or the Ollama app); n8n reaches it at `host.docker.internal:11434`.
 
 ## Project layout
 
